@@ -69,6 +69,7 @@
     .subnav-btn { width: 100%; background: transparent; border: 1px solid transparent; color: var(--text-muted); padding: 0.72rem 0.85rem; border-radius: 5px; text-align: left; font-size: 0.83rem; cursor: pointer; display: flex; align-items: center; justify-content: space-between; }
     .subnav-btn.active { background: rgba(197,160,89,0.12); border-color: rgba(197,160,89,0.45); color: var(--accent-gold); font-weight: 600; }
     .phase-pill { font-size: 0.62rem; padding: 0.1rem 0.42rem; border-radius: 10px; border: 1px solid var(--border-subtle); color: var(--text-muted); }
+    .subnav-btn.active .phase-pill { border-color: var(--accent-gold); color: var(--accent-gold); }
     .user-box { border-top: 1px solid var(--border-subtle); padding-top: 1rem; font-size: 0.78rem; }
     .user-box strong { display: block; }
     .user-box span { display: block; color: var(--text-muted); font-size: 0.72rem; margin-bottom: 0.7rem; }
@@ -86,13 +87,7 @@
     .kpi-card small { display: block; font-size: 0.7rem; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.25rem; }
     .kpi-card strong { font-size: 1.35rem; }
 
-    .filters-bar, .config-bar, .sim-box {
-      background: var(--surface-card);
-      border: 1px solid var(--border-subtle);
-      border-radius: 6px;
-      padding: 1rem;
-      margin-bottom: 1.2rem;
-    }
+    .filters-bar, .config-bar, .sim-box { background: var(--surface-card); border: 1px solid var(--border-subtle); border-radius: 6px; padding: 1rem; margin-bottom: 1.2rem; }
     .filters-bar { display: grid; grid-template-columns: 1.4fr 1fr 1fr auto; gap: 0.8rem; align-items: end; }
     .config-bar { display: grid; grid-template-columns: 1.4fr 1fr auto auto; gap: 0.8rem; align-items: end; }
     .sim-box { display: none; border-color: rgba(197,160,89,0.45); background: #101418; }
@@ -112,6 +107,7 @@
     .btn-mini { padding: 0.34rem 0.6rem; border-radius: 4px; font-size: 0.7rem; font-weight: 600; cursor: pointer; border: 1px solid var(--border-subtle); background: #12171d; color: var(--text-primary); }
     .btn-mini.approve { border-color: rgba(95,179,123,0.5); color: var(--success); }
     .btn-mini.cancel { border-color: rgba(224,108,117,0.45); color: var(--danger); }
+    .btn-mini.cancel:hover { background: var(--danger); color: #070809; }
 
     .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.78); z-index: 500; display: none; align-items: center; justify-content: center; padding: 1.2rem; }
     .modal-backdrop.open { display: flex; }
@@ -517,9 +513,6 @@
       } catch (e) { hideLoading(); }
     }
 
-    // =========================================================================
-    // SUBMÓDULO 2: CREACIÓN DE ENVÍOS
-    // =========================================================================
     async function loadDispatchWorkspace() {
       showLoading("Cargando mesa de envíos...");
       try {
@@ -571,13 +564,15 @@
 
       tbody.innerHTML = rows.map(o => {
         const sh = o.shipment;
+        const activeShipment = sh && sh.repStatus !== 'canceled';
         const modeVal = modeSelections[o.id] || 'RUTA_COMERCIAL';
+        const statusCls = sh && sh.repStatus === 'canceled' ? 'canceled' : 'paid';
         return `<tr>
           <td><strong style="color:var(--accent-gold);display:block;">${esc(o.id)}</strong>${esc(o.cliente)}<br><small style="color:var(--text-muted);">${esc(o.diaEntrega)}</small></td>
           <td>${esc([o.canton,o.distrito].filter(Boolean).join(', '))}<br><small style="color:var(--text-muted);">Peso est.: ${o.pesoKg} kg</small></td>
           <td>${Number(o.envio).toLocaleString('es-CR')}</td>
           <td>
-            ${sh ? `<span class="badge paid">${esc(sh.modo)}</span>` : `
+            ${activeShipment ? `<span class="badge paid">${esc(sh.modo)}</span>` : `
               <select onchange="modeSelections['${o.id}']=this.value">
                 <option value="RUTA_COMERCIAL" ${modeVal==='RUTA_COMERCIAL'?'selected':''}>Ruta Comercial</option>
                 <option value="INDIVIDUAL" ${modeVal==='INDIVIDUAL'?'selected':''}>Envío Individual</option>
@@ -585,11 +580,12 @@
               </select>`}
           </td>
           <td>
-            ${sh ? `<strong>${esc(sh.shipmentNumber || '-')}</strong><br><small style="color:var(--accent-gold);">${esc(sh.repStatus || '-')}</small>` : `<span style="color:var(--text-muted);">Pendiente</span>`}
+            ${sh ? `<strong>${esc(sh.shipmentNumber || '-')}</strong><br><span class="badge ${statusCls}">${esc(sh.repStatus || '-')}</span>` : `<span style="color:var(--text-muted);">Pendiente</span>`}
           </td>
           <td><div class="action-group">
             ${sh && sh.shipmentId ? `<button class="btn-mini" onclick="syncTracking('${o.id}')">↻ Tracking</button>` : ''}
-            ${sh && sh.shipmentId ? `<button class="btn-mini approve" onclick="printLabel('${sh.shipmentId}','thermal')">Etiqueta Térmica</button>` : ''}
+            ${activeShipment && sh.shipmentId ? `<button class="btn-mini approve" onclick="printLabel('${sh.shipmentId}','thermal')">Etiqueta Térmica</button>` : ''}
+            ${activeShipment && sh.shipmentId ? `<button class="btn-mini cancel" onclick="cancelShipment('${o.id}')">✕ Cancelar Envío</button>` : ''}
           </div></td>
         </tr>`;
       }).join('');
@@ -598,13 +594,13 @@
     function getActiveAssignments() {
       const cyc = document.getElementById('envCycle').value;
       return dispatchOrders
-        .filter(o => !o.shipment && (cyc === 'ALL' || o.diaEntrega === cyc) && (modeSelections[o.id] || 'RUTA_COMERCIAL') !== 'EXCLUIR')
+        .filter(o => (!o.shipment || o.shipment.repStatus === 'canceled') && (cyc === 'ALL' || o.diaEntrega === cyc) && (modeSelections[o.id] || 'RUTA_COMERCIAL') !== 'EXCLUIR')
         .map(o => ({ orderId: o.id, mode: modeSelections[o.id] || 'RUTA_COMERCIAL' }));
     }
 
     async function simulatePlan() {
       const assignments = getActiveAssignments();
-      if (!assignments.length) return alert('Selecciona al menos una orden sin envío creado.');
+      if (!assignments.length) return alert('Selecciona al menos una orden sin envío activo.');
       showLoading("Simulando tarifas en Repartico...");
       const d = await erpPost({ action: 'simulateDispatchPlan', token: erpToken, assignments, testMode: true });
       hideLoading();
@@ -621,6 +617,18 @@
       hideLoading();
       alert(`Creados: ${(d.created || []).length} · Errores: ${(d.errors || []).length}`);
       loadDispatchWorkspace();
+    }
+
+    async function cancelShipment(orderId) {
+      const notes = prompt(`¿Cancelar el envío de ${orderId} en Repartico?\nMotivo opcional:`);
+      if (notes === null) return;
+      showLoading(`Cancelando envío de ${orderId}...`);
+      const d = await erpPost({ action: 'cancelShipment', token: erpToken, orderId, notes: notes.trim() });
+      hideLoading();
+      if (d.status === 'success') {
+        alert(`Envío actualizado a: ${d.newStatus}`);
+        loadDispatchWorkspace();
+      } else alert(d.message || 'No se pudo cancelar el envío.');
     }
 
     async function syncTracking(orderId) {
