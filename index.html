@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>IKIGAI ERP | MealPrep Operations</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@300;400;500;600;700&family=Lora:wght@500;600&display=swap" rel="stylesheet">
+
+  <script src="erp-config.js"></script>
+
+  <style>
+    :root {
+      --bg-main: #070809;
+      --surface-sidebar: #0b0d10;
+      --surface-card: #0f1215;
+      --surface-elevated: #151a20;
+      --accent-gold: #c5a059;
+      --accent-gold-hover: #d4b06a;
+      --text-primary: #f5f5f7;
+      --text-muted: #9aa1a9;
+      --border-subtle: #222830;
+      --success: #5fb37b;
+      --warning: #d4a359;
+      --danger: #e06c75;
+      --info: #5a9bd5;
+      --font-display: 'Cormorant Garamond', Georgia, serif;
+      --font-editorial: 'Lora', Georgia, serif;
+      --font-sans: 'Inter', -apple-system, sans-serif;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background-color: var(--bg-main);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.5;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .loading-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(7, 8, 9, 0.88);
+      backdrop-filter: blur(6px);
+      z-index: 999;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.9rem;
+    }
+    .loading-overlay.active { display: flex; }
+    .spinner {
+      width: 36px;
+      height: 36px;
+      border: 3px solid rgba(197, 160, 89, 0.2);
+      border-top-color: var(--accent-gold);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .auth-wrapper {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+    }
+    .auth-card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--surface-card);
+      border: 1px solid var(--border-subtle);
+      border-top: 2px solid var(--accent-gold);
+      border-radius: 6px;
+      padding: 2.2rem 2rem;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+    }
+    .kicker {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.2em;
+      color: var(--accent-gold);
+      display: block;
+      margin-bottom: 0.35rem;
+      font-weight: 600;
+    }
+    .auth-title { font-family: var(--font-editorial); font-size: 1.55rem; margin-bottom: 0.4rem; }
+    .auth-subtitle { font-size: 0.83rem; color: var(--text-muted); margin-bottom: 1.5rem; }
+    .form-group { margin-bottom: 1rem; }
+    label {
+      display: block;
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      margin-bottom: 0.38rem;
+    }
+    input, select, textarea {
+      width: 100%;
+      background: #090b0e;
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      padding: 0.72rem 0.85rem;
+      border-radius: 4px;
+      font-family: var(--font-sans);
+      font-size: 0.88rem;
+    }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent-gold); }
+
+    .btn-gold {
+      background: var(--accent-gold);
+      color: #070809;
+      border: none;
+      padding: 0.78rem 1.25rem;
+      border-radius: 4px;
+      font-weight: 700;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      transition: background 0.2s;
+    }
+    .btn-gold:hover { background: var(--accent-gold-hover); }
+    .btn-outline {
+      background: transparent;
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      padding: 0.62rem 1rem;
+      border-radius: 4px;
+      font-size: 0.76rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-outline:hover { border-color: var(--accent-gold); color: var(--accent-gold); }
+
+    .status-msg { font-size: 0.8rem; margin-top: 0.85rem; padding: 0.6rem 0.8rem; border-radius: 4px; display: none; }
+    .status-msg.error { display: block; background: rgba(224, 108, 117, 0.12); color: var(--danger); border: 1px solid rgba(224, 108, 117, 0.35); }
+    .status-msg.success { display: block; background: rgba(95, 179, 123, 0.12); color: var(--success); border: 1px solid rgba(95, 179, 123, 0.35); }
+    .status-msg.info { display: block; background: rgba(197, 160, 89, 0.12); color: #e8cfa0; border: 1px solid rgba(197, 160, 89, 0.35); }
+
+    .erp-shell { display: none; grid-template-columns: 265px 1fr; min-height: 100vh; }
+    .erp-shell.active { display: grid; }
+
+    .erp-sidebar {
+      background: var(--surface-sidebar);
+      border-right: 1px solid var(--border-subtle);
+      padding: 1.5rem 1.15rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+    }
+    .brand-header { padding-bottom: 1.2rem; border-bottom: 1px solid var(--border-subtle); margin-bottom: 1.3rem; }
+    .brand-header strong { font-family: var(--font-display); font-size: 1.45rem; letter-spacing: 0.08em; color: var(--text-primary); display: block; }
+    .brand-header span { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.18em; color: var(--accent-gold); }
+
+    .module-group-title { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.16em; color: var(--accent-gold); margin-bottom: 0.6rem; padding-left: 0.4rem; font-weight: 700; }
+    .subnav-list { display: flex; flex-direction: column; gap: 0.38rem; }
+    .subnav-btn {
+      width: 100%;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-muted);
+      padding: 0.72rem 0.85rem;
+      border-radius: 5px;
+      text-align: left;
+      font-family: var(--font-sans);
+      font-size: 0.83rem;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      transition: all 0.18s;
+    }
+    .subnav-btn:hover { background: rgba(255, 255, 255, 0.03); color: var(--text-primary); }
+    .subnav-btn.active { background: rgba(197, 160, 89, 0.12); border-color: rgba(197, 160, 89, 0.45); color: var(--accent-gold); font-weight: 600; }
+    .phase-pill { font-size: 0.62rem; padding: 0.1rem 0.42rem; border-radius: 10px; border: 1px solid var(--border-subtle); color: var(--text-muted); }
+    .subnav-btn.active .phase-pill { border-color: var(--accent-gold); color: var(--accent-gold); }
+
+    .user-box { border-top: 1px solid var(--border-subtle); padding-top: 1rem; font-size: 0.78rem; }
+    .user-box strong { display: block; color: var(--text-primary); }
+    .user-box span { display: block; color: var(--text-muted); font-size: 0.72rem; margin-bottom: 0.7rem; }
+
+    .erp-main { padding: 2rem 2.4rem; overflow-x: auto; }
+    .view-panel { display: none; }
+    .view-panel.active { display: block; }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 1rem;
+      margin-bottom: 1.6rem;
+      padding-bottom: 1.1rem;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .topbar h1 { font-family: var(--font-editorial); font-size: 1.65rem; font-weight: 600; }
+    .topbar p { color: var(--text-muted); font-size: 0.85rem; margin-top: 0.2rem; }
+
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 1.4rem; }
+    .kpi-card { background: var(--surface-card); border: 1px solid var(--border-subtle); border-radius: 6px; padding: 1rem 1.2rem; }
+    .kpi-card small { display: block; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin-bottom: 0.25rem; }
+    .kpi-card strong { font-size: 1.35rem; font-weight: 600; color: var(--text-primary); }
+
+    .filters-bar {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr 1fr auto;
+      gap: 0.8rem;
+      background: var(--surface-card);
+      border: 1px solid var(--border-subtle);
+      padding: 1rem;
+      border-radius: 6px;
+      margin-bottom: 1.2rem;
+      align-items: end;
+    }
+
+    .table-card { background: var(--surface-card); border: 1px solid var(--border-subtle); border-radius: 6px; overflow: hidden; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th {
+      text-align: left;
+      padding: 0.85rem 1rem;
+      background: #0b0e12;
+      color: var(--accent-gold);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    td { padding: 0.9rem 1rem; border-bottom: 1px solid #181d24; vertical-align: middle; }
+    tr:hover td { background: rgba(197, 160, 89, 0.04); }
+
+    .badge { display: inline-block; padding: 0.22rem 0.62rem; border-radius: 20px; font-size: 0.7rem; font-weight: 600; }
+    .badge.pending { background: rgba(212, 163, 89, 0.15); color: var(--warning); border: 1px solid rgba(212, 163, 89, 0.4); }
+    .badge.paid { background: rgba(95, 179, 123, 0.15); color: var(--success); border: 1px solid rgba(95, 179, 123, 0.4); }
+    .badge.canceled { background: rgba(224, 108, 117, 0.15); color: var(--danger); border: 1px solid rgba(224, 108, 117, 0.4); }
+
+    .action-group { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+    .btn-mini {
+      padding: 0.36rem 0.65rem;
+      border-radius: 4px;
+      font-size: 0.71rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--border-subtle);
+      background: #12171d;
+      color: var(--text-primary);
+      transition: all 0.15s;
+    }
+    .btn-mini.approve { border-color: rgba(95, 179, 123, 0.5); color: var(--success); }
+    .btn-mini.approve:hover { background: var(--success); color: #070809; }
+    .btn-mini.cancel { border-color: rgba(224, 108, 117, 0.45); color: var(--danger); }
+    .btn-mini.cancel:hover { background: var(--danger); color: #070809; }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.78);
+      backdrop-filter: blur(4px);
+      z-index: 500;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1.2rem;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: var(--surface-card);
+      border: 1px solid var(--accent-gold);
+      border-radius: 6px;
+      max-width: 580px;
+      width: 100%;
+      padding: 1.7rem;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+
+    .placeholder-box {
+      background: var(--surface-card);
+      border: 1px dashed rgba(197, 160, 89, 0.4);
+      border-radius: 6px;
+      padding: 2.4rem 2rem;
+      max-width: 760px;
+    }
+    .placeholder-box h3 { font-family: var(--font-editorial); color: var(--accent-gold); margin-bottom: 0.6rem; }
+    .placeholder-box ul { margin-top: 0.9rem; padding-left: 1.2rem; color: var(--text-muted); font-size: 0.88rem; line-height: 1.7; }
+
+    @media (max-width: 960px) {
+      .erp-shell.active { grid-template-columns: 1fr; }
+      .erp-sidebar { position: static; height: auto; }
+      .kpi-strip { grid-template-columns: 1fr 1fr; }
+      .filters-bar { grid-template-columns: 1fr; }
+      .erp-main { padding: 1.2rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="loading-overlay" id="loadingOverlay">
+    <div class="spinner"></div>
+    <p id="loadingText" style="font-size: 0.88rem;">Verificando seguridad...</p>
+  </div>
+
+  <!-- LOGIN 2FA -->
+  <div class="auth-wrapper" id="authView">
+    <div class="auth-card">
+      <span class="kicker">Acceso Interno · 2FA</span>
+      <h1 class="auth-title">IKIGAI ERP</h1>
+      <p class="auth-subtitle">Doble factor requerido: clave personal secreta + código temporal enviado al correo corporativo.</p>
+
+      <div id="step1PinBox">
+        <div class="form-group">
+          <label for="erpEmail">Correo Corporativo</label>
+          <input type="email" id="erpEmail" placeholder="rodolfo.aguirre@ikigai-cr.com" autocomplete="username">
+        </div>
+        <div class="form-group">
+          <label for="erpPin">Clave / PIN Personal</label>
+          <input type="password" id="erpPin" placeholder="••••••••" autocomplete="current-password" onkeydown="if(event.key==='Enter') submitStep1Pin()">
+        </div>
+        <button type="button" class="btn-gold" style="width: 100%; margin-top: 0.4rem;" onclick="submitStep1Pin()">
+          Continuar al Segundo Factor &rarr;
+        </button>
+      </div>
+
+      <div id="step2OtpBox" style="display: none;">
+        <div class="form-group">
+          <label for="erpOtp">Código 2FA enviado a tu correo (6 dígitos)</label>
+          <input type="text" id="erpOtp" maxlength="6" inputmode="numeric" placeholder="000000" style="letter-spacing: 0.3em; font-weight: 700; text-align: center; font-size: 1.1rem;" onkeydown="if(event.key==='Enter') submitStep2Otp()">
+        </div>
+        <button type="button" class="btn-gold" style="width: 100%; margin-bottom: 0.55rem;" onclick="submitStep2Otp()">
+          Verificar e Ingresar al ERP
+        </button>
+        <button type="button" class="btn-outline" style="width: 100%;" onclick="backToStep1()">
+          &larr; Volver
+        </button>
+      </div>
+
+      <div class="status-msg" id="authMsg"></div>
+    </div>
+  </div>
+
+  <!-- SHELL PRINCIPAL DEL ERP -->
+  <div class="erp-shell" id="erpShell">
+    <aside class="erp-sidebar">
+      <div>
+        <div class="brand-header">
+          <span>Operaciones Internas</span>
+          <strong>IKIGAI ERP</strong>
+        </div>
+
+        <div class="module-group-title">Módulo · MealPrep</div>
+        <nav class="subnav-list" aria-label="Subprocesos MealPrep">
+          <button type="button" class="subnav-btn active" data-view="confirmacion" onclick="switchSubmodule('confirmacion')">
+            <span>1. Confirmación de Órdenes</span>
+            <span class="phase-pill">Activo</span>
+          </button>
+          <button type="button" class="subnav-btn" data-view="envios" onclick="switchSubmodule('envios')">
+            <span>2. Creación de Envíos</span>
+            <span class="phase-pill">Paso 2</span>
+          </button>
+          <button type="button" class="subnav-btn" data-view="resumen" onclick="switchSubmodule('resumen')">
+            <span>3. Resumen de Órdenes</span>
+            <span class="phase-pill">Paso 3</span>
+          </button>
+          <button type="button" class="subnav-btn" data-view="crm" onclick="switchSubmodule('crm')">
+            <span>4. CRM · Clients</span>
+            <span class="phase-pill">Paso 4</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="user-box">
+        <strong id="uiUserName">Usuario</strong>
+        <span id="uiUserRole">ROL</span>
+        <button type="button" class="btn-outline" style="width: 100%;" onclick="logoutErp()">Cerrar Sesión Segura</button>
+      </div>
+    </aside>
+
+    <main class="erp-main">
+      <!-- SUBMÓDULO 1: CONFIRMACIÓN DE ÓRDENES -->
+      <section class="view-panel active" id="view-confirmacion">
+        <div class="topbar">
+          <div>
+            <span class="kicker">MealPrep · Subproceso 01</span>
+            <h1>Confirmación de Órdenes</h1>
+            <p>Conciliación de pagos: pasa órdenes de Pendiente de Pago a Pagado o a Orden Cancelada.</p>
+          </div>
+          <button type="button" class="btn-outline" onclick="loadOrders()">&#8635; Actualizar bandeja</button>
+        </div>
+
+        <div class="kpi-strip">
+          <div class="kpi-card">
+            <small>Pendientes de Pago</small>
+            <strong id="kpiPending" style="color: var(--warning);">0</strong>
+          </div>
+          <div class="kpi-card">
+            <small>Órdenes Pagadas</small>
+            <strong id="kpiPaid" style="color: var(--success);">0</strong>
+          </div>
+          <div class="kpi-card">
+            <small>Canceladas</small>
+            <strong id="kpiCanceled" style="color: var(--danger);">0</strong>
+          </div>
+          <div class="kpi-card">
+            <small>Monto Conciliado (Ciclo)</small>
+            <strong id="kpiAmount" style="color: var(--accent-gold);">0</strong>
+          </div>
+        </div>
+
+        <div class="filters-bar">
+          <div>
+            <label for="fltSearch">Buscar por Orden, Cliente o Teléfono</label>
+            <input type="text" id="fltSearch" placeholder="Ej: ORD-2612, María, 8888..." oninput="renderOrdersTable()">
+          </div>
+          <div>
+            <label for="fltStatus">Estado de Pago</label>
+            <select id="fltStatus" onchange="renderOrdersTable()">
+              <option value="PENDIENTE">Pendientes de Pago</option>
+              <option value="ALL">Todos los estados</option>
+              <option value="PAGADO">Pagadas</option>
+              <option value="CANCELADO">Canceladas</option>
+            </select>
+          </div>
+          <div>
+            <label for="fltCycle">Ciclo de Entrega</label>
+            <select id="fltCycle" onchange="renderOrdersTable()">
+              <option value="ALL">Todos los ciclos</option>
+            </select>
+          </div>
+          <div>
+            <button type="button" class="btn-outline" onclick="resetFilters()">Limpiar</button>
+          </div>
+        </div>
+
+        <div class="table-card">
+          <table>
+            <thead>
+              <tr>
+                <th>Orden / Fecha</th>
+                <th>Cliente</th>
+                <th>Ciclo / Modalidad</th>
+                <th>Total</th>
+                <th>Estatus</th>
+                <th>Acciones Rápidas</th>
+              </tr>
+            </thead>
+            <tbody id="ordersTableBody">
+              <tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:2rem;">Cargando órdenes...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- SUBMÓDULO 2: CREACIÓN DE ENVÍOS -->
+      <section class="view-panel" id="view-envios">
+        <div class="topbar">
+          <div>
+            <span class="kicker">MealPrep · Subproceso 02</span>
+            <h1>Creación de Envíos (Repartico API)</h1>
+            <p>Despacho de órdenes pagadas por Envío Individual o Ruta Comercial, tracking e impresión de guías.</p>
+          </div>
+        </div>
+        <div class="placeholder-box">
+          <h3>Siguiente bloque sobre la tabla aislada <code>ERP_ENVIOS</code></h3>
+          <p style="font-size: 0.9rem; color: var(--text-primary);">
+            La pestaña <code>ERP_ENVIOS</code> ya quedó creada en el Google Sheet exclusivo del ERP. Una vez valides tu acceso 2FA y la conciliación, activaremos aquí:
+          </p>
+          <ul>
+            <li>Bandeja de órdenes con pago confirmado y modalidad <code>DELIVERY</code>.</li>
+            <li>Simulador y selector: <strong>Envío Individual</strong> vs. <strong>Ruta Comercial</strong>.</li>
+            <li>Registro automático de <code>shipment_id</code>, guía <code>SH-xxxxxx</code> y transmisión de estatus de entrega.</li>
+            <li>Impresión de guías térmicas / estándar en un clic.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- SUBMÓDULO 3: RESUMEN DE ÓRDENES -->
+      <section class="view-panel" id="view-resumen">
+        <div class="topbar">
+          <div>
+            <span class="kicker">MealPrep · Subproceso 03</span>
+            <h1>Resumen de Órdenes</h1>
+            <p>Lista de órdenes consolidada y métricas operativas del ciclo.</p>
+          </div>
+        </div>
+        <div class="placeholder-box">
+          <h3>Espacio reservado · Resumen y Lista Consolidada</h3>
+          <p style="font-size: 0.88rem; color: var(--text-muted);">
+            Definiremos los detalles extensos cuando lleguemos a este subproceso.
+          </p>
+        </div>
+      </section>
+
+      <!-- SUBMÓDULO 4: CRM -->
+      <section class="view-panel" id="view-crm">
+        <div class="topbar">
+          <div>
+            <span class="kicker">MealPrep · Subproceso 04</span>
+            <h1>CRM · Clients Management</h1>
+            <p>Gestión integral de perfiles, direcciones, facturación e historial de clientes.</p>
+          </div>
+        </div>
+        <div class="placeholder-box">
+          <h3>Espacio reservado · Gestión de Clientes</h3>
+          <p style="font-size: 0.88rem; color: var(--text-muted);">
+            Conectado a <code>CLI_CLIENTES</code> para gestión administrativa sin tocar hojas de cálculo.
+          </p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL CONCILIACIÓN -->
+  <div class="modal-backdrop" id="conciliacionModal" onclick="if(event.target===this) closeModal()">
+    <div class="modal-card">
+      <span class="kicker">Conciliación & Auditoría</span>
+      <h2 id="mdlOrdId" style="font-family: var(--font-editorial); font-size: 1.4rem; margin-bottom: 0.25rem;">ORD-000</h2>
+      <p id="mdlMeta" style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 1rem;"></p>
+
+      <div style="background:#090b0e;border:1px solid var(--border-subtle);padding:0.9rem;border-radius:4px;margin-bottom:1rem;font-size:0.84rem;">
+        <p style="margin-bottom:0.35rem;"><strong style="color:var(--accent-gold);">Platillos:</strong> <span id="mdlDishes"></span></p>
+        <p style="margin-bottom:0.35rem;"><strong style="color:var(--accent-gold);">Entrega:</strong> <span id="mdlAddress"></span></p>
+        <p><strong style="color:var(--accent-gold);">Factura Electrónica:</strong> <span id="mdlBilling"></span></p>
+      </div>
+
+      <div class="form-group">
+        <label for="mdlNewStatus">Nuevo Estado de la Orden</label>
+        <select id="mdlNewStatus">
+          <option value="PAGADO_SINPE">Pagado · SINPE Móvil</option>
+          <option value="PAGADO_BAC">Pagado · Transferencia BAC</option>
+          <option value="PENDIENTE_SINPE">Pendiente de Pago</option>
+          <option value="CANCELADO">Orden Cancelada</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="mdlNote">Nota Interna / Comprobante (Guardada solo en ERP)</label>
+        <input type="text" id="mdlNote" placeholder="Ej: Comprobante SINPE #482910 verificado">
+      </div>
+
+      <div style="display:flex;gap:0.6rem;justify-content:flex-end;margin-top:1.2rem;">
+        <button type="button" class="btn-outline" onclick="closeModal()">Cancelar</button>
+        <button type="button" class="btn-gold" onclick="confirmModalStatusChange()">Guardar Estado</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const ERP_API_URL = (typeof IKIGAI_ERP_CONFIG !== 'undefined' && IKIGAI_ERP_CONFIG.API_URL)
+      ? IKIGAI_ERP_CONFIG.API_URL
+      : "PEGAR_AQUI_URL_EXEC_DE_ERP_CODE_GS";
+
+    let erpToken = sessionStorage.getItem('ikigai_erp_token') || '';
+    let currentUser = null;
+    let allOrders = [];
+    let selectedOrderId = null;
+
+    function showLoading(text = "Procesando...") {
+      document.getElementById('loadingText').textContent = text;
+      document.getElementById('loadingOverlay').classList.add('active');
+    }
+    function hideLoading() { document.getElementById('loadingOverlay').classList.remove('active'); }
+    function showAuthMsg(type, text) {
+      const el = document.getElementById('authMsg');
+      el.className = `status-msg ${type}`;
+      el.textContent = text;
+    }
+
+    async function erpPost(payload) {
+      const res = await fetch(ERP_API_URL, {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    }
+
+    async function submitStep1Pin() {
+      const email = document.getElementById('erpEmail').value.trim();
+      const pin = document.getElementById('erpPin').value;
+      if (!email || !pin) {
+        showAuthMsg('error', 'Ingresa tu correo corporativo y tu clave/PIN.');
+        return;
+      }
+      if (ERP_API_URL.includes("PEGAR_AQUI")) {
+        showAuthMsg('error', 'Configura primero API_URL en erp-config.js.');
+        return;
+      }
+
+      showLoading("Verificando clave personal...");
+      try {
+        const data = await erpPost({ action: 'authStep1Pin', email, pin });
+        hideLoading();
+        if (data.status === 'otp_sent') {
+          document.getElementById('step1PinBox').style.display = 'none';
+          document.getElementById('step2OtpBox').style.display = 'block';
+          showAuthMsg('info', data.message);
+          setTimeout(() => document.getElementById('erpOtp').focus(), 80);
+        } else {
+          showAuthMsg('error', data.message || 'Acceso denegado.');
+        }
+      } catch (err) {
+        hideLoading();
+        showAuthMsg('error', 'No se pudo conectar con el backend del ERP. Verifica erp-config.js.');
+      }
+    }
+
+    async function submitStep2Otp() {
+      const email = document.getElementById('erpEmail').value.trim();
+      const pin = document.getElementById('erpPin').value;
+      const otp = document.getElementById('erpOtp').value.trim();
+      if (otp.length !== 6) {
+        showAuthMsg('error', 'Ingresa el código de 6 dígitos.');
+        return;
+      }
+
+      showLoading("Validando segundo factor (2FA)...");
+      try {
+        const data = await erpPost({ action: 'authStep2Otp', email, pin, otp });
+        hideLoading();
+        if (data.status === 'success') {
+          erpToken = data.token;
+          sessionStorage.setItem('ikigai_erp_token', erpToken);
+          document.getElementById('erpPin').value = '';
+          document.getElementById('erpOtp').value = '';
+          enterErpShell(data.user);
+        } else {
+          showAuthMsg('error', data.message || 'Código inválido.');
+        }
+      } catch (err) {
+        hideLoading();
+        showAuthMsg('error', 'Error de red al validar el código.');
+      }
+    }
+
+    function backToStep1() {
+      document.getElementById('step2OtpBox').style.display = 'none';
+      document.getElementById('step1PinBox').style.display = 'block';
+      document.getElementById('authMsg').className = 'status-msg';
+    }
+
+    async function checkExistingSession() {
+      if (!erpToken || ERP_API_URL.includes("PEGAR_AQUI")) return;
+      showLoading("Restaurando sesión segura...");
+      try {
+        const data = await erpPost({ action: 'validateSession', token: erpToken });
+        hideLoading();
+        if (data.status === 'success') {
+          enterErpShell(data.user);
+        } else {
+          sessionStorage.removeItem('ikigai_erp_token');
+          erpToken = '';
+        }
+      } catch (e) {
+        hideLoading();
+      }
+    }
+
+    function enterErpShell(user) {
+      currentUser = user;
+      document.getElementById('uiUserName').textContent = user.nombre || user.email;
+      document.getElementById('uiUserRole').textContent = `${user.rol} · Sesión 2FA activa`;
+      document.getElementById('authView').style.display = 'none';
+      document.getElementById('erpShell').classList.add('active');
+      loadOrders();
+    }
+
+    async function logoutErp() {
+      const tok = erpToken;
+      sessionStorage.removeItem('ikigai_erp_token');
+      erpToken = '';
+      if (tok) erpPost({ action: 'logout', token: tok }).catch(() => {});
+      window.location.reload();
+    }
+
+    function switchSubmodule(viewName) {
+      document.querySelectorAll('.subnav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === viewName));
+      document.querySelectorAll('.view-panel').forEach(p => p.classList.toggle('active', p.id === `view-${viewName}`));
+    }
+
+    async function loadOrders() {
+      showLoading("Sincronizando órdenes de MealPrep...");
+      try {
+        const data = await erpPost({
+          action: 'getMealPrepOrders',
+          token: erpToken,
+          filters: { paymentGroup: 'ALL' }
+        });
+        hideLoading();
+
+        if (data.status === 'unauthorized') { logoutErp(); return; }
+        if (data.status === 'success') {
+          allOrders = data.orders || [];
+          populateCycleFilter(data.cycles || []);
+          renderOrdersTable();
+        } else {
+          alert(data.message || 'No se pudieron cargar las órdenes.');
+        }
+      } catch (e) {
+        hideLoading();
+        alert('Error de conexión al consultar órdenes.');
+      }
+    }
+
+    function populateCycleFilter(cycles) {
+      const sel = document.getElementById('fltCycle');
+      const current = sel.value;
+      sel.innerHTML = `<option value="ALL">Todos los ciclos</option>` +
+        cycles.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+      if (cycles.includes(current)) sel.value = current;
+    }
+
+    function resetFilters() {
+      document.getElementById('fltSearch').value = '';
+      document.getElementById('fltStatus').value = 'ALL';
+      document.getElementById('fltCycle').value = 'ALL';
+      renderOrdersTable();
+    }
+
+    function renderOrdersTable() {
+      const q = document.getElementById('fltSearch').value.trim().toLowerCase();
+      const st = document.getElementById('fltStatus').value;
+      const cyc = document.getElementById('fltCycle').value;
+
+      const cycleScoped = allOrders.filter(o => cyc === 'ALL' || o.diaEntrega === cyc);
+      document.getElementById('kpiPending').textContent = cycleScoped.filter(o => o.paymentGroup === 'PENDIENTE').length;
+      document.getElementById('kpiPaid').textContent = cycleScoped.filter(o => o.paymentGroup === 'PAGADO').length;
+      document.getElementById('kpiCanceled').textContent = cycleScoped.filter(o => o.paymentGroup === 'CANCELADO').length;
+      const paidSum = cycleScoped.filter(o => o.paymentGroup === 'PAGADO').reduce((acc, o) => acc + (Number(o.total) || 0), 0);
+      document.getElementById('kpiAmount').textContent = paidSum.toLocaleString('es-CR');
+
+      const filtered = cycleScoped.filter(o => {
+        if (st !== 'ALL' && o.paymentGroup !== st) return false;
+        if (q) {
+          const hay = `${o.id} ${o.cliente} ${o.telefono} ${o.email}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const tbody = document.getElementById('ordersTableBody');
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:2rem;">No hay órdenes que coincidan con el filtro actual.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(o => {
+        const badgeCls = o.paymentGroup === 'PAGADO' ? 'paid' : (o.paymentGroup === 'CANCELADO' ? 'canceled' : 'pending');
+        const badgeTxt = o.paymentGroup === 'PAGADO'
+          ? `Pagado (${o.estadoPagoRaw.replace('PAGADO_', '')})`
+          : (o.paymentGroup === 'CANCELADO' ? 'Orden Cancelada' : 'Pendiente de Pago');
+
+        const modLabel = o.modalidad === 'RETIRO_LABORATORIO'
+          ? 'Retiro en Ikigai'
+          : `Delivery · ${[o.canton, o.distrito].filter(Boolean).join(', ')}`;
+
+        return `
+          <tr>
+            <td>
+              <strong style="color:var(--accent-gold);display:block;">${escapeHtml(o.id)}</strong>
+              <span style="font-size:0.74rem;color:var(--text-muted);">${escapeHtml(o.fecha)}</span>
+            </td>
+            <td>
+              <strong style="display:block;">${escapeHtml(o.cliente)}</strong>
+              <span style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml(o.telefono)}</span>
+            </td>
+            <td>
+              <span style="display:block;">${escapeHtml(o.diaEntrega || '-')}</span>
+              <span style="font-size:0.74rem;color:var(--text-muted);">${escapeHtml(modLabel)}</span>
+            </td>
+            <td><strong>${Number(o.total).toLocaleString('es-CR')}</strong></td>
+            <td>
+              <span class="badge ${badgeCls}">${escapeHtml(badgeTxt)}</span>
+              ${o.conciliadoPor ? `<small style="display:block;color:var(--text-muted);font-size:0.68rem;margin-top:0.2rem;">Por: ${escapeHtml(o.conciliadoPor)}</small>` : ''}
+            </td>
+            <td>
+              <div class="action-group">
+                ${o.paymentGroup !== 'PAGADO' ? `<button class="btn-mini approve" onclick="quickSetStatus('${o.id}', 'PAGADO_SINPE')">✓ Pagado SINPE</button>` : ''}
+                ${o.paymentGroup !== 'PAGADO' ? `<button class="btn-mini approve" onclick="quickSetStatus('${o.id}', 'PAGADO_BAC')">✓ Pagado BAC</button>` : ''}
+                ${o.paymentGroup !== 'CANCELADO' ? `<button class="btn-mini cancel" onclick="quickCancel('${o.id}')">✕ Cancelar</button>` : ''}
+                <button class="btn-mini" onclick="openOrderModal('${o.id}')">Detalle / Editar</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function quickSetStatus(orderId, newStatus) {
+      await executeStatusChange(orderId, newStatus, '');
+    }
+
+    async function quickCancel(orderId) {
+      const motivo = prompt(`¿Confirmas pasar ${orderId} a ORDEN CANCELADA?\nPuedes anotar un motivo opcional:`);
+      if (motivo === null) return;
+      await executeStatusChange(orderId, 'CANCELADO', motivo.trim());
+    }
+
+    function openOrderModal(orderId) {
+      const o = allOrders.find(x => x.id === orderId);
+      if (!o) return;
+      selectedOrderId = orderId;
+
+      document.getElementById('mdlOrdId').textContent = `${o.id} — ${o.cliente}`;
+      document.getElementById('mdlMeta').textContent = `Tel: ${o.telefono} · Total: ${Number(o.total).toLocaleString('es-CR')} · Ciclo: ${o.diaEntrega}`;
+      document.getElementById('mdlDishes').textContent = o.detallePlatos || '-';
+      document.getElementById('mdlAddress').textContent = o.modalidad === 'RETIRO_LABORATORIO'
+        ? 'Retiro en Ikigai'
+        : `${[o.provincia, o.canton, o.distrito].filter(Boolean).join(', ')} — ${o.condominioCasa ? o.condominioCasa + ' · ' : ''}${o.senas}`;
+      document.getElementById('mdlBilling').textContent = o.requiereFactura ? `Sí (Cédula: ${o.numeroCedula})` : 'No solicitada';
+
+      const sel = document.getElementById('mdlNewStatus');
+      sel.value = ['PAGADO_SINPE', 'PAGADO_BAC', 'PENDIENTE_SINPE', 'CANCELADO'].includes(o.estadoPagoRaw)
+        ? o.estadoPagoRaw
+        : (o.paymentGroup === 'PAGADO' ? 'PAGADO_SINPE' : 'PENDIENTE_SINPE');
+      document.getElementById('mdlNote').value = o.notaInterna || '';
+
+      document.getElementById('conciliacionModal').classList.add('open');
+    }
+
+    function closeModal() {
+      document.getElementById('conciliacionModal').classList.remove('open');
+      selectedOrderId = null;
+    }
+
+    async function confirmModalStatusChange() {
+      if (!selectedOrderId) return;
+      const newStatus = document.getElementById('mdlNewStatus').value;
+      const note = document.getElementById('mdlNote').value.trim();
+      closeModal();
+      await executeStatusChange(selectedOrderId, newStatus, note);
+    }
+
+    async function executeStatusChange(orderId, newStatus, notaInterna) {
+      showLoading(`Actualizando ${orderId}...`);
+      try {
+        const data = await erpPost({
+          action: 'updateOrderPaymentStatus',
+          token: erpToken,
+          orderId,
+          newStatus,
+          notaInterna
+        });
+        hideLoading();
+        if (data.status === 'success') {
+          const target = allOrders.find(x => x.id === orderId);
+          if (target) {
+            target.estadoPagoRaw = data.newStatus;
+            target.paymentGroup = data.paymentGroup;
+            target.conciliadoPor = data.conciliadoPor;
+            target.fechaConciliacion = data.fechaConciliacion;
+            if (notaInterna) target.notaInterna = notaInterna;
+          }
+          renderOrdersTable();
+        } else {
+          alert(data.message || 'No se pudo actualizar la orden.');
+        }
+      } catch (e) {
+        hideLoading();
+        alert('Error de red al guardar el estado.');
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    checkExistingSession();
+  </script>
+</body>
+</html>
