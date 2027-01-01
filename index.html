@@ -268,16 +268,16 @@
       <span class="kicker">Acceso Corporativo · 2FA</span>
       <h1 class="auth-title">IKIGAI ERP</h1>
       <p class="auth-subtitle">Portal centralizado de departamentos. Doble factor requerido: PIN personal + código 2FA al correo.</p>
-      <div id="step1PinBox">
-        <div class="form-group">
-          <label for="erpEmail">Correo Corporativo</label>
-          <input type="email" id="erpEmail" placeholder="rodolfo.aguirre@ikigai-cr.com">
+        <button type="button" class="btn-gold" style="width:100%;" onclick="submitStep1Pin()">
+          Continuar al Segundo Factor &rarr;
+        </button>
+        <div style="margin-top:0.75rem;text-align:center;">
+          <button type="button" class="btn-outline" style="width:100%;border-color:transparent;color:var(--text-muted);" onclick="openResetPinBox()">
+            ¿Olvidaste tu PIN? Restablecer por OTP
+          </button>
         </div>
-        <div class="form-group">
-          <label for="erpPin">Clave / PIN Personal</label>
-          <input type="password" id="erpPin" placeholder="••••••••" onkeydown="if(event.key==='Enter') submitStep1Pin()">
-        </div>
-        <button type="button" class="btn-gold" style="width:100%;" onclick="submitStep1Pin()">Continuar al Segundo Factor &rarr;</button>
+
+        <!-- Botón de vista previa local: solo se muestra cuando erp-config.js no está conectado (ej. Canvas Preview) -->
         <div id="demoPreviewBox" style="display:none; margin-top:1rem; padding-top:1rem; border-top:1px dashed var(--border-subtle);">
           <button type="button" class="btn-outline" style="width:100%;" onclick="enterDemoPreviewMode()">Vista Previa de Arquitectura (Modo Sandbox)</button>
         </div>
@@ -290,6 +290,29 @@
         <button type="button" class="btn-gold" style="width:100%;margin-bottom:0.5rem;" onclick="submitStep2Otp()">Verificar e Ingresar</button>
         <button type="button" class="btn-outline" style="width:100%;" onclick="backToStep1()">&larr; Volver</button>
       </div>
+
+      <div id="resetPinBox" style="display:none;">
+        <div class="form-group">
+          <label for="resetEmail">Correo Corporativo</label>
+          <input type="email" id="resetEmail" placeholder="rodolfo.aguirre@ikigai-cr.com">
+        </div>
+        <div id="resetStep1Actions">
+          <button type="button" class="btn-gold" style="width:100%;margin-bottom:0.5rem;" onclick="submitResetPinRequest()">Enviar código OTP al correo</button>
+        </div>
+        <div id="resetStep2Fields" style="display:none;">
+          <div class="form-group">
+            <label for="resetOtp">Código OTP (6 dígitos)</label>
+            <input type="text" id="resetOtp" maxlength="6" inputmode="numeric" placeholder="000000" style="letter-spacing:0.25em;font-weight:700;text-align:center;">
+          </div>
+          <div class="form-group">
+            <label for="resetNewPin">Nuevo PIN (mín. 8 caracteres)</label>
+            <input type="password" id="resetNewPin" placeholder="••••••••" onkeydown="if(event.key==='Enter') submitResetPinConfirm()">
+          </div>
+          <button type="button" class="btn-gold" style="width:100%;margin-bottom:0.5rem;" onclick="submitResetPinConfirm()">Guardar nuevo PIN</button>
+        </div>
+        <button type="button" class="btn-outline" style="width:100%;" onclick="backToStep1()">&larr; Volver al inicio de sesión</button>
+      </div>
+
       <div class="status-msg" id="authMsg"></div>
     </div>
   </div>
@@ -598,69 +621,70 @@
       stack.appendChild(item);
       setTimeout(() => item.remove(), 4500);
     }
-    function askErpDialog({ kicker = 'Confirmación', title, message, withInput = false, inputLabel = 'Motivo', confirmText = 'Confirmar' }) {
-      return new Promise((resolve) => {
-        const modal = document.getElementById('dialogModal');
-        const inputWrap = document.getElementById('dlgInputWrap');
-        const inputEl = document.getElementById('dlgInput');
-        const btnConfirm = document.getElementById('dlgConfirmBtn');
-        const btnCancel = document.getElementById('dlgCancelBtn');
-        document.getElementById('dlgKicker').textContent = kicker;
-        document.getElementById('dlgTitle').textContent = title;
-        document.getElementById('dlgMessage').textContent = message;
-        btnConfirm.textContent = confirmText;
-        inputWrap.style.display = withInput ? 'block' : 'none';
-        if (withInput) { document.getElementById('dlgInputLabel').textContent = inputLabel; inputEl.value = ''; }
-        const done = (v) => { modal.classList.remove('open'); resolve(v); };
-        btnConfirm.onclick = () => done(withInput ? inputEl.value : true);
-        btnCancel.onclick = () => done(withInput ? null : false);
-        modal.classList.add('open');
-      });
-    }
-    function toggleMobileSidebar(forceClose = false) {
-      const sb = document.getElementById('erpSidebar');
-      if (forceClose) sb.classList.remove('mobile-open'); else sb.classList.toggle('mobile-open');
+    function backToStep1() {
+      document.getElementById('step2OtpBox').style.display = 'none';
+      document.getElementById('resetPinBox').style.display = 'none';
+      document.getElementById('step1PinBox').style.display = 'block';
+      document.getElementById('authMsg').className = 'status-msg';
     }
 
-    async function erpPost(payload) {
-      if (isSandboxMode) return mockSandboxApi(payload);
-      const res = await fetch(ERP_API_URL, { method: 'POST', body: JSON.stringify(payload) });
-      return await res.json();
+    function openResetPinBox() {
+      const currentEmail = document.getElementById('erpEmail').value.trim();
+      if (currentEmail) document.getElementById('resetEmail').value = currentEmail;
+      document.getElementById('step1PinBox').style.display = 'none';
+      document.getElementById('step2OtpBox').style.display = 'none';
+      document.getElementById('resetStep2Fields').style.display = 'none';
+      document.getElementById('resetPinBox').style.display = 'block';
+      showAuthMsg('info', 'Te enviaremos un código OTP de 6 dígitos a tu correo corporativo.');
     }
 
-    async function submitStep1Pin() {
-      const email = document.getElementById('erpEmail').value.trim();
-      const pin = document.getElementById('erpPin').value;
-      if (!email || !pin) return showAuthMsg('error', 'Completa correo y PIN.');
-      if (!isApiConfigured) return showAuthMsg('info', 'Configura erp-config.js o usa Vista Previa.');
-      showLoading("Verificando PIN...");
+    async function submitResetPinRequest() {
+      const email = document.getElementById('resetEmail').value.trim();
+      if (!email) return showAuthMsg('error', 'Ingresa tu correo corporativo.');
+      if (!isApiConfigured) return showAuthMsg('info', 'Conecta erp-config.js para enviar OTP real.');
+
+      showLoading("Enviando código OTP...");
       try {
-        const d = await erpPost({ action: 'authStep1Pin', email, pin });
+        const d = await erpPost({ action: 'requestPinResetOtp', email });
         hideLoading();
         if (d.status === 'otp_sent') {
-          document.getElementById('step1PinBox').style.display = 'none';
-          document.getElementById('step2OtpBox').style.display = 'block';
+          document.getElementById('resetStep2Fields').style.display = 'block';
           showAuthMsg('info', d.message);
-        } else showAuthMsg('error', d.message || 'Acceso denegado.');
-      } catch (e) { hideLoading(); showAuthMsg('error', 'Error de conexión.'); }
+        } else {
+          showAuthMsg('error', d.message || 'No se pudo enviar el código.');
+        }
+      } catch (e) {
+        hideLoading();
+        showAuthMsg('error', 'Error de conexión al solicitar OTP.');
+      }
     }
 
-    async function submitStep2Otp() {
-      const email = document.getElementById('erpEmail').value.trim();
-      const pin = document.getElementById('erpPin').value;
-      const otp = document.getElementById('erpOtp').value.trim();
-      showLoading("Validando 2FA...");
+    async function submitResetPinConfirm() {
+      const email = document.getElementById('resetEmail').value.trim();
+      const otp = document.getElementById('resetOtp').value.trim();
+      const newPin = document.getElementById('resetNewPin').value;
+      if (!email || !otp || !newPin) return showAuthMsg('error', 'Completa correo, OTP y nuevo PIN.');
+
+      showLoading("Actualizando PIN...");
       try {
-        const d = await erpPost({ action: 'authStep2Otp', email, pin, otp });
+        const d = await erpPost({ action: 'confirmPinResetOtp', email, otp, newPin });
         hideLoading();
         if (d.status === 'success') {
-          erpToken = d.token; sessionStorage.setItem('ikigai_erp_token', erpToken);
-          enterErpShell(d.user);
-        } else showAuthMsg('error', d.message || 'Código inválido.');
-      } catch (e) { hideLoading(); showAuthMsg('error', 'Error de red.'); }
+          document.getElementById('erpEmail').value = email;
+          document.getElementById('erpPin').value = '';
+          document.getElementById('resetOtp').value = '';
+          document.getElementById('resetNewPin').value = '';
+          backToStep1();
+          showAuthMsg('info', d.message);
+        } else {
+          showAuthMsg('error', d.message || 'No se pudo restablecer el PIN.');
+        }
+      } catch (e) {
+        hideLoading();
+        showAuthMsg('error', 'Error de red al restablecer el PIN.');
+      }
     }
 
-    function backToStep1() { document.getElementById('step2OtpBox').style.display = 'none'; document.getElementById('step1PinBox').style.display = 'block'; }
     async function checkExistingSession() {
       if (!erpToken || !isApiConfigured) return;
       try {
