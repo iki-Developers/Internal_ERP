@@ -268,6 +268,7 @@
       <span class="kicker">Acceso Corporativo · 2FA</span>
       <h1 class="auth-title">IKIGAI ERP</h1>
       <p class="auth-subtitle">Portal centralizado de departamentos. Doble factor requerido: PIN personal + código 2FA al correo.</p>
+
       <div id="step1PinBox">
         <div class="form-group">
           <label for="erpEmail">Correo Corporativo</label>
@@ -277,26 +278,26 @@
           <label for="erpPin">Clave / PIN Personal</label>
           <input type="password" id="erpPin" placeholder="••••••••" autocomplete="current-password" onkeydown="if(event.key==='Enter') submitStep1Pin()">
         </div>
-        <button type="button" class="btn-gold" style="width:100%;" onclick="submitStep1Pin()">
+        <button type="button" class="btn-gold" style="width:100%;" id="btnLoginStep1">
           Continuar al Segundo Factor &rarr;
         </button>
         <div style="margin-top:0.75rem;text-align:center;">
-          <button type="button" class="btn-outline" style="width:100%;border-color:transparent;color:var(--text-muted);" onclick="openResetPinBox()">
+          <button type="button" class="btn-outline" style="width:100%;border-color:transparent;color:var(--text-muted);" id="btnOpenReset">
             ¿Olvidaste tu PIN? Restablecer por OTP
           </button>
         </div>
 
-        <!-- Botón de vista previa local: solo se muestra cuando erp-config.js no está conectado (ej. Canvas Preview) -->
         <div id="demoPreviewBox" style="display:none; margin-top:1rem; padding-top:1rem; border-top:1px dashed var(--border-subtle);">
-          <button type="button" class="btn-outline" style="width:100%;" onclick="enterDemoPreviewMode()">Vista Previa de Arquitectura (Modo Sandbox)</button>
+          <button type="button" class="btn-outline" style="width:100%;" id="btnSandbox">Vista Previa de Arquitectura (Modo Sandbox)</button>
         </div>
       </div>
+
       <div id="step2OtpBox" style="display:none;">
         <div class="form-group">
           <label for="erpOtp">Código 2FA (6 dígitos)</label>
           <input type="text" id="erpOtp" maxlength="6" inputmode="numeric" placeholder="000000" style="letter-spacing:0.3em;font-weight:700;text-align:center;" onkeydown="if(event.key==='Enter') submitStep2Otp()">
         </div>
-        <button type="button" class="btn-gold" style="width:100%;margin-bottom:0.5rem;" onclick="submitStep2Otp()">Verificar e Ingresar</button>
+        <button type="button" class="btn-gold" style="width:100%;margin-bottom:0.5rem;" id="btnLoginStep2">Verificar e Ingresar</button>
         <button type="button" class="btn-outline" style="width:100%;" onclick="backToStep1()">&larr; Volver</button>
       </div>
 
@@ -306,7 +307,7 @@
           <input type="email" id="resetEmail" placeholder="rodolfo.aguirre@ikigai-cr.com">
         </div>
         <div id="resetStep1Actions">
-          <button type="button" class="btn-gold" style="width:100%;margin-bottom:0.5rem;" onclick="submitResetPinRequest()">Enviar código OTP al correo</button>
+          <button type="button" class="btn-gold" style="width:100%;margin-bottom:0.5rem;" id="btnRequestResetOtp">Enviar código OTP al correo</button>
         </div>
         <div id="resetStep2Fields" style="display:none;">
           <div class="form-group">
@@ -317,7 +318,7 @@
             <label for="resetNewPin">Nuevo PIN (mín. 8 caracteres)</label>
             <input type="password" id="resetNewPin" placeholder="••••••••" onkeydown="if(event.key==='Enter') submitResetPinConfirm()">
           </div>
-          <button type="button" class="btn-gold" style="width:100%;margin-bottom:0.5rem;" onclick="submitResetPinConfirm()">Guardar nuevo PIN</button>
+          <button type="button" class="btn-gold" style="width:100%;margin-bottom:0.5rem;" id="btnConfirmResetOtp">Guardar nuevo PIN</button>
         </div>
         <button type="button" class="btn-outline" style="width:100%;" onclick="backToStep1()">&larr; Volver al inicio de sesión</button>
       </div>
@@ -514,7 +515,7 @@
     </div>
   </div>
 
-  <!-- Modal Editar Orden (Catálogo Base de Datos) -->
+  <!-- Modal Editar Orden -->
   <div class="modal-backdrop" id="editOrderModal" onclick="if(event.target===this) closeEditOrderModal()">
     <div class="modal-card">
       <span class="kicker">Edición Operativa</span>
@@ -600,8 +601,9 @@
     ];
 
     const ERP_API_URL = (typeof IKIGAI_ERP_CONFIG !== 'undefined' && IKIGAI_ERP_CONFIG.API_URL)
-      ? IKIGAI_ERP_CONFIG.API_URL : "PEGAR_AQUI_URL_EXEC_DE_ERP_CODE_GS";
-    const isApiConfigured = !ERP_API_URL.includes("PEGAR_AQUI");
+      ? String(IKIGAI_ERP_CONFIG.API_URL).trim()
+      : "PEGAR_AQUI_URL_EXEC_DE_ERP_CODE_GS";
+    const isApiConfigured = Boolean(ERP_API_URL) && !ERP_API_URL.includes("PEGAR_AQUI");
 
     let erpToken = sessionStorage.getItem('ikigai_erp_token') || '';
     let isSandboxMode = false;
@@ -616,8 +618,12 @@
     let modeSelections = {};
     let selectedOrderId = null;
 
-    if (!isApiConfigured) document.getElementById('demoPreviewBox').style.display = 'block';
+    if (!isApiConfigured) {
+      document.getElementById('demoPreviewBox').style.display = 'block';
+      showAuthMsg('info', 'erp-config.js sin URL activa. Puedes usar Vista Previa (Modo Sandbox).');
+    }
 
+    function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
     function showLoading(t = "Procesando...") { document.getElementById('loadingText').textContent = t; document.getElementById('loadingOverlay').classList.add('active'); }
     function hideLoading() { document.getElementById('loadingOverlay').classList.remove('active'); }
     function showAuthMsg(type, text) { const el = document.getElementById('authMsg'); el.className = `status-msg ${type}`; el.textContent = text; }
@@ -630,6 +636,41 @@
       stack.appendChild(item);
       setTimeout(() => item.remove(), 4500);
     }
+
+    function askErpDialog({ kicker = 'Confirmación', title = '', message = '', withInput = false, inputLabel = 'Motivo', confirmText = 'Confirmar' }) {
+      return new Promise(resolve => {
+        const modal = document.getElementById('dialogModal');
+        document.getElementById('dlgKicker').textContent = kicker;
+        document.getElementById('dlgTitle').textContent = title;
+        document.getElementById('dlgMessage').textContent = message;
+        document.getElementById('dlgConfirmBtn').textContent = confirmText;
+        const wrap = document.getElementById('dlgInputWrap');
+        const input = document.getElementById('dlgInput');
+        wrap.style.display = withInput ? 'block' : 'none';
+        document.getElementById('dlgInputLabel').textContent = inputLabel;
+        input.value = '';
+        modal.classList.add('open');
+        const cleanup = (val) => { modal.classList.remove('open'); resolve(val); };
+        document.getElementById('dlgCancelBtn').onclick = () => cleanup(withInput ? null : false);
+        document.getElementById('dlgConfirmBtn').onclick = () => cleanup(withInput ? input.value : true);
+      });
+    }
+
+    async function erpPost(payload) {
+      if (isSandboxMode || !isApiConfigured) return mockSandboxApi(payload);
+      const res = await fetch(ERP_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      const text = await res.text();
+      try {
+        return JSON.parse(text);
+      } catch (e) {
+        return { status: 'error', message: 'Respuesta no JSON del backend (revisa despliegue / permisos).' };
+      }
+    }
+
     function backToStep1() {
       document.getElementById('step2OtpBox').style.display = 'none';
       document.getElementById('resetPinBox').style.display = 'none';
@@ -647,11 +688,53 @@
       showAuthMsg('info', 'Te enviaremos un código OTP de 6 dígitos a tu correo corporativo.');
     }
 
+    async function submitStep1Pin() {
+      const email = document.getElementById('erpEmail').value.trim();
+      const pin = document.getElementById('erpPin').value;
+      if (!email || !pin) return showAuthMsg('error', 'Completa correo y PIN.');
+      showLoading("Verificando PIN...");
+      try {
+        const d = await erpPost({ action: 'authStep1Pin', email, pin });
+        hideLoading();
+        if (d.status === 'otp_sent') {
+          document.getElementById('step1PinBox').style.display = 'none';
+          document.getElementById('step2OtpBox').style.display = 'block';
+          showAuthMsg('info', d.message);
+        } else {
+          showAuthMsg('error', d.message || 'Acceso denegado.');
+        }
+      } catch (e) {
+        hideLoading();
+        showAuthMsg('error', 'Error de conexión con Apps Script.');
+      }
+    }
+
+    async function submitStep2Otp() {
+      const email = document.getElementById('erpEmail').value.trim();
+      const pin = document.getElementById('erpPin').value;
+      const otp = document.getElementById('erpOtp').value.trim();
+      if (!otp) return showAuthMsg('error', 'Ingresa el código 2FA.');
+      showLoading("Validando 2FA...");
+      try {
+        const d = await erpPost({ action: 'authStep2Otp', email, pin, otp });
+        hideLoading();
+        if (d.status === 'success') {
+          erpToken = d.token;
+          sessionStorage.setItem('ikigai_erp_token', erpToken);
+          enterErpShell(d.user);
+        } else {
+          showAuthMsg('error', d.message || 'Código 2FA inválido.');
+        }
+      } catch (e) {
+        hideLoading();
+        showAuthMsg('error', 'Error de red al validar 2FA.');
+      }
+    }
+
     async function submitResetPinRequest() {
       const email = document.getElementById('resetEmail').value.trim();
       if (!email) return showAuthMsg('error', 'Ingresa tu correo corporativo.');
       if (!isApiConfigured) return showAuthMsg('info', 'Conecta erp-config.js para enviar OTP real.');
-
       showLoading("Enviando código OTP...");
       try {
         const d = await erpPost({ action: 'requestPinResetOtp', email });
@@ -673,7 +756,6 @@
       const otp = document.getElementById('resetOtp').value.trim();
       const newPin = document.getElementById('resetNewPin').value;
       if (!email || !otp || !newPin) return showAuthMsg('error', 'Completa correo, OTP y nuevo PIN.');
-
       showLoading("Actualizando PIN...");
       try {
         const d = await erpPost({ action: 'confirmPinResetOtp', email, otp, newPin });
@@ -722,6 +804,11 @@
       window.location.reload();
     }
 
+    function toggleMobileSidebar(forceClose = false) {
+      const sb = document.getElementById('erpSidebar');
+      if (forceClose) sb.classList.remove('mobile-open');
+      else sb.classList.toggle('mobile-open');
+    }
     function toggleDeptDropdown() {
       isDeptDropdownOpen = !isDeptDropdownOpen;
       document.getElementById('deptAccordionWrap').classList.toggle('open', isDeptDropdownOpen);
@@ -1064,8 +1151,6 @@
       loadDispatchWorkspace();
     }
 
-    function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
-
     let sandboxOrders = [
       { id: 'ORD-2026-0841', fecha: '31/12/2026 09:14', workWeek: 'WW01', workWeekRange: '28 dic – 03 ene', cliente: 'Mariana Solís', telefono: '8842-1920', diaEntrega: 'Domingo', modalidad: 'Delivery', total: 42500, envio: 3500, pesoKg: 3.4, estadoPagoRaw: 'PENDIENTE_SINPE', paymentGroup: 'PENDIENTE', provincia: 'San José', canton: 'Montes de Oca', distrito: 'San Pedro', senas: 'Los Yoses', requiereFactura: true, numeroCedula: '109870654', detallePlatos: '3x Pollo Ghee & Arroz Retrogradado | 2x Res Umami Bowl', notaInterna: '' },
       { id: 'ORD-2026-0840', fecha: '30/12/2026 19:40', workWeek: 'WW01', workWeekRange: '28 dic – 03 ene', cliente: 'Carlos Echandi', telefono: '8311-5509', diaEntrega: 'Domingo', modalidad: 'Delivery', total: 36000, envio: 3200, pesoKg: 2.8, estadoPagoRaw: 'PAGADO_SINPE', paymentGroup: 'PAGADO', provincia: 'San José', canton: 'Escazú', distrito: 'San Rafael', senas: 'Torre Oro', requiereFactura: false, numeroCedula: '', detallePlatos: '4x Salmón AOVE & Tubérculos', notaInterna: 'Conciliado' }
@@ -1079,6 +1164,14 @@
       if (payload.action === 'getDispatchWorkspace') return { status: 'success', cycles: ['Domingo', 'Miércoles'], config: { originAddressId: 'uuid-los-yoses', hubId: '' }, orders: sandboxOrders.filter(o => o.paymentGroup === 'PAGADO') };
       return { status: 'success', message: 'OK (Sandbox)' };
     }
+
+    // Bindings explícitos para evitar fallos de scope en GitHub Pages
+    document.getElementById('btnLoginStep1').addEventListener('click', submitStep1Pin);
+    document.getElementById('btnLoginStep2').addEventListener('click', submitStep2Otp);
+    document.getElementById('btnOpenReset').addEventListener('click', openResetPinBox);
+    document.getElementById('btnRequestResetOtp').addEventListener('click', submitResetPinRequest);
+    document.getElementById('btnConfirmResetOtp').addEventListener('click', submitResetPinConfirm);
+    document.getElementById('btnSandbox').addEventListener('click', enterDemoPreviewMode);
 
     checkExistingSession();
   </script>
