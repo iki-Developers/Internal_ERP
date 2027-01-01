@@ -268,6 +268,15 @@
       <span class="kicker">Acceso Corporativo · 2FA</span>
       <h1 class="auth-title">IKIGAI ERP</h1>
       <p class="auth-subtitle">Portal centralizado de departamentos. Doble factor requerido: PIN personal + código 2FA al correo.</p>
+      <div id="step1PinBox">
+        <div class="form-group">
+          <label for="erpEmail">Correo Corporativo</label>
+          <input type="email" id="erpEmail" placeholder="rodolfo.aguirre@ikigai-cr.com" autocomplete="username">
+        </div>
+        <div class="form-group">
+          <label for="erpPin">Clave / PIN Personal</label>
+          <input type="password" id="erpPin" placeholder="••••••••" autocomplete="current-password" onkeydown="if(event.key==='Enter') submitStep1Pin()">
+        </div>
         <button type="button" class="btn-gold" style="width:100%;" onclick="submitStep1Pin()">
           Continuar al Segundo Factor &rarr;
         </button>
