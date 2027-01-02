@@ -531,10 +531,12 @@
         <div class="form-group"><label for="editOrdWorkWeek">Work Week</label><input type="text" id="editOrdWorkWeek"></div>
         <div class="form-group"><label for="editOrdCycleDay">Ciclo</label><select id="editOrdCycleDay"><option value="Miércoles">Miércoles</option><option value="Domingo">Domingo</option></select></div>
       </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.8rem;">
-        <div class="form-group"><label for="editOrdMode">Modalidad</label><select id="editOrdMode"><option value="Delivery">Delivery</option><option value="Pickup">Pickup</option></select></div>
-        <div class="form-group"><label for="editOrdTotal">Total (₡)</label><input type="number" id="editOrdTotal" min="0" step="100"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.8rem;">
+        <div class="form-group"><label for="editOrdMode">Modalidad</label><select id="editOrdMode" onchange="recalculateOrderTotalPreview()"><option value="Delivery">Delivery</option><option value="Pickup">Pickup</option></select></div>
+        <div class="form-group"><label for="editOrdCreditNote">Nota de Crédito / Ajuste (₡)</label><input type="number" id="editOrdCreditNote" min="0" step="100" value="0" oninput="recalculateOrderTotalPreview()"></div>
+        <div class="form-group"><label for="editOrdTotal">Total Calculado (₡)</label><input type="text" id="editOrdTotal" readonly style="background:#0c0f13;color:var(--accent-gold);font-weight:700;cursor:not-allowed;"></div>
       </div>
+      <div id="editOrdCalcBreakdown" style="font-size:0.75rem;color:var(--text-muted);margin:-0.4rem 0 0.9rem 0;"></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.8rem;">
         <div class="form-group"><label for="editOrdCanton">Cantón</label><input type="text" id="editOrdCanton"></div>
         <div class="form-group"><label for="editOrdDistrito">Distrito</label><input type="text" id="editOrdDistrito"></div>
@@ -614,6 +616,7 @@
     let allOrders = [];
     let catalogDishes = [];
     let editDishItems = [];
+    let editOrderMeta = { shippingFee: 0, discount: 0, fallbackUnitPrices: {} };
     let dispatchOrders = [];
     let modeSelections = {};
     let selectedOrderId = null;
@@ -1010,6 +1013,34 @@
       if (s.includes('PICKUP') || s.includes('RETIRO')) return 'Pickup';
       return 'Delivery';
     }
+    function getDishPriceFromCatalog(name) {
+      const key = String(name || '').trim().toUpperCase();
+      const found = catalogDishes.find(d => String(d.nombre || d.name || '').trim().toUpperCase() === key);
+      if (found && !isNaN(Number(found.precio ?? found.price))) return Number(found.precio ?? found.price);
+      if (editOrderMeta.fallbackUnitPrices[key] !== undefined) return Number(editOrderMeta.fallbackUnitPrices[key]) || 0;
+      return 0;
+    }
+    function recalculateOrderTotalPreview() {
+      const items = editDishItems || [];
+      let subtotal = 0;
+      items.forEach(it => {
+        const qty = Math.max(0, parseInt(it.qty, 10) || 0);
+        const name = String(it.name || '').trim();
+        if (!name || qty < 1) return;
+        subtotal += qty * getDishPriceFromCatalog(name);
+      });
+
+      const modeSelect = document.getElementById('editOrdMode').value;
+      const shipping = modeSelect === 'Pickup' ? 0 : (Number(editOrderMeta.shippingFee) || 0);
+      const baseDiscount = Number(editOrderMeta.discount) || 0;
+      const creditNote = Math.max(0, Number(document.getElementById('editOrdCreditNote').value) || 0);
+      const total = Math.max(0, subtotal - baseDiscount - creditNote + shipping);
+
+      document.getElementById('editOrdTotal').value = '₡' + total.toLocaleString('es-CR');
+      document.getElementById('editOrdCalcBreakdown').textContent =
+        `Platillos: ₡${subtotal.toLocaleString('es-CR')} · Envío: ₡${shipping.toLocaleString('es-CR')} · Descuentos/NC: -₡${(baseDiscount + creditNote).toLocaleString('es-CR')}`;
+      return { subtotal, shipping, baseDiscount, creditNote, total };
+    }
     async function openEditOrderModal(orderId) {
       const o = allOrders.find(x => x.id === orderId); if (!o) return;
       selectedOrderId = orderId;
@@ -1017,30 +1048,49 @@
       document.getElementById('editOrdWorkWeek').value = o.workWeek || 'WW01';
       document.getElementById('editOrdCycleDay').value = String(o.diaEntrega || '').toLowerCase().includes('mi') ? 'Miércoles' : 'Domingo';
       document.getElementById('editOrdMode').value = normalizeModalidadForSelect(o.modalidad);
-      document.getElementById('editOrdTotal').value = Number(o.total) || 0;
+      document.getElementById('editOrdCreditNote').value = '0';
+
       editDishItems = parseOrderDishesToItems(o.detallePlatos || '');
+      const totalQty = editDishItems.reduce((s, it) => s + (parseInt(it.qty, 10) || 0), 0) || 1;
+      const inferredSubtotal = Math.max(0, (Number(o.total) || 0) - (Number(o.envio) || 0) + (Number(o.descuento) || 0));
+      const fallbackUnit = Math.round(inferredSubtotal / totalQty);
+      const fallbackMap = {};
+      editDishItems.forEach(it => { if (it.name) fallbackMap[it.name.toUpperCase()] = fallbackUnit; });
+
+      editOrderMeta = {
+        shippingFee: Number(o.envio) || 3500,
+        discount: Number(o.descuento) || 0,
+        fallbackUnitPrices: fallbackMap
+      };
+
       await loadCatalogDishesIfNeeded();
       renderEditDishRows();
       document.getElementById('editOrdCanton').value = o.canton || '';
       document.getElementById('editOrdDistrito').value = o.distrito || '';
       document.getElementById('editOrdSenas').value = o.senas || '';
       document.getElementById('editOrdNote').value = '';
+      recalculateOrderTotalPreview();
       document.getElementById('editOrderModal').classList.add('open');
     }
     function renderEditDishRows() {
       const wrap = document.getElementById('editOrderDishesList');
       wrap.innerHTML = editDishItems.map((it, idx) => {
-        const names = new Set(catalogDishes.map(d => d.name));
+        const names = new Set(catalogDishes.map(d => d.nombre || d.name).filter(Boolean));
         if (it.name) names.add(it.name);
         const opts = Array.from(names).map(n => `<option value="${esc(n)}" ${n === it.name ? 'selected' : ''}>${esc(n)}</option>`).join('');
         return `<div style="display:grid;grid-template-columns:1fr 84px auto;gap:0.45rem;align-items:center;">
-          <select onchange="editDishItems[${idx}].name=this.value">${opts}</select>
-          <input type="number" min="1" value="${it.qty}" onchange="editDishItems[${idx}].qty=Math.max(1,parseInt(this.value,10)||1)">
-          <button type="button" class="btn-mini cancel" onclick="editDishItems.splice(${idx},1);renderEditDishRows();">&times;</button>
+          <select onchange="editDishItems[${idx}].name=this.value;recalculateOrderTotalPreview();">${opts}</select>
+          <input type="number" min="1" value="${it.qty}" onchange="editDishItems[${idx}].qty=Math.max(1,parseInt(this.value,10)||1);recalculateOrderTotalPreview();">
+          <button type="button" class="btn-mini cancel" onclick="editDishItems.splice(${idx},1);renderEditDishRows();recalculateOrderTotalPreview();">&times;</button>
         </div>`;
       }).join('');
     }
-    function addDishItemRow() { editDishItems.push({ name: (catalogDishes[0] && catalogDishes[0].name) || '', qty: 1 }); renderEditDishRows(); }
+    function addDishItemRow() {
+      const first = catalogDishes[0];
+      editDishItems.push({ name: (first && (first.nombre || first.name)) || '', qty: 1 });
+      renderEditDishRows();
+      recalculateOrderTotalPreview();
+    }
     function closeEditOrderModal() { document.getElementById('editOrderModal').classList.remove('open'); }
     async function saveOrderEdits() {
       const note = document.getElementById('editOrdNote').value.trim();
@@ -1051,6 +1101,7 @@
       const detallePlatos = serializeDishItems(editDishItems);
       if (!items.length || !detallePlatos) return showToast('Conserva al menos un platillo.', 'warning');
 
+      const calc = recalculateOrderTotalPreview();
       const modeSelect = document.getElementById('editOrdMode').value;
       const modalidadBackend = modeSelect === 'Pickup' ? 'RETIRO_LABORATORIO' : 'DELIVERY';
 
@@ -1058,7 +1109,8 @@
         workWeek: document.getElementById('editOrdWorkWeek').value.trim() || 'WW01',
         diaEntrega: document.getElementById('editOrdCycleDay').value,
         modalidad: modalidadBackend,
-        total: Number(document.getElementById('editOrdTotal').value) || 0,
+        envio: calc.shipping,
+        descuentoExtra: calc.creditNote,
         detallePlatos,
         canton: document.getElementById('editOrdCanton').value.trim(),
         distrito: document.getElementById('editOrdDistrito').value.trim(),
@@ -1075,6 +1127,7 @@
           items,
           diaEntrega: updates.diaEntrega,
           modalidad: updates.modalidad,
+          recalcFromCatalog: true,
           notaInterna: note,
           updates
         });
@@ -1173,15 +1226,15 @@
     }
 
     let sandboxOrders = [
-      { id: 'ORD-2026-0841', fecha: '31/12/2026 09:14', workWeek: 'WW01', workWeekRange: '28 dic – 03 ene', cliente: 'Mariana Solís', telefono: '8842-1920', diaEntrega: 'Domingo', modalidad: 'Delivery', total: 42500, envio: 3500, pesoKg: 3.4, estadoPagoRaw: 'PENDIENTE_SINPE', paymentGroup: 'PENDIENTE', provincia: 'San José', canton: 'Montes de Oca', distrito: 'San Pedro', senas: 'Los Yoses', requiereFactura: true, numeroCedula: '109870654', detallePlatos: '3x Pollo Ghee & Arroz Retrogradado | 2x Res Umami Bowl', notaInterna: '' },
-      { id: 'ORD-2026-0840', fecha: '30/12/2026 19:40', workWeek: 'WW01', workWeekRange: '28 dic – 03 ene', cliente: 'Carlos Echandi', telefono: '8311-5509', diaEntrega: 'Domingo', modalidad: 'Delivery', total: 36000, envio: 3200, pesoKg: 2.8, estadoPagoRaw: 'PAGADO_SINPE', paymentGroup: 'PAGADO', provincia: 'San José', canton: 'Escazú', distrito: 'San Rafael', senas: 'Torre Oro', requiereFactura: false, numeroCedula: '', detallePlatos: '4x Salmón AOVE & Tubérculos', notaInterna: 'Conciliado' }
+      { id: 'ORD-2026-0841', fecha: '31/12/2026 09:14', workWeek: 'WW01', workWeekRange: '28 dic – 03 ene', cliente: 'Mariana Solís', telefono: '8842-1920', diaEntrega: 'Domingo', modalidad: 'Delivery', total: 42500, envio: 3500, descuento: 0, pesoKg: 3.4, estadoPagoRaw: 'PENDIENTE_SINPE', paymentGroup: 'PENDIENTE', provincia: 'San José', canton: 'Montes de Oca', distrito: 'San Pedro', senas: 'Los Yoses', requiereFactura: true, numeroCedula: '109870654', detallePlatos: '3x Pollo Ghee & Arroz Retrogradado | 2x Res Umami Bowl', notaInterna: '' },
+      { id: 'ORD-2026-0840', fecha: '30/12/2026 19:40', workWeek: 'WW01', workWeekRange: '28 dic – 03 ene', cliente: 'Carlos Echandi', telefono: '8311-5509', diaEntrega: 'Domingo', modalidad: 'Delivery', total: 36000, envio: 3200, descuento: 0, pesoKg: 2.8, estadoPagoRaw: 'PAGADO_SINPE', paymentGroup: 'PAGADO', provincia: 'San José', canton: 'Escazú', distrito: 'San Rafael', senas: 'Torre Oro', requiereFactura: false, numeroCedula: '', detallePlatos: '4x Salmón AOVE & Tubérculos', notaInterna: 'Conciliado' }
     ];
     async function mockSandboxApi(payload) {
       await new Promise(r => setTimeout(r, 180));
       if (payload.action === 'getCatalogDishes') return { status: 'success', dishes: [{ id: 'MP-01', name: 'Pollo Ghee & Arroz Retrogradado', price: 6500 }, { id: 'MP-02', name: 'Res Umami Bowl', price: 7500 }, { id: 'MP-03', name: 'Salmón AOVE & Tubérculos', price: 8500 }] };
       if (payload.action === 'getMealPrepOrders') return { status: 'success', cycles: ['Domingo', 'Miércoles'], orders: sandboxOrders };
       if (payload.action === 'updateOrderPaymentStatus') { const t = sandboxOrders.find(o => o.id === payload.orderId); if (t) { t.estadoPagoRaw = payload.newStatus; t.paymentGroup = payload.newStatus.startsWith('PAGADO') ? 'PAGADO' : (payload.newStatus === 'CANCELADO' ? 'CANCELADO' : 'PENDIENTE'); t.notaInterna = payload.notaInterna; } return { status: 'success' }; }
-      if (payload.action === 'updateOrderDetails') { const t = sandboxOrders.find(o => o.id === payload.orderId); if (t) Object.assign(t, payload.updates); return { status: 'success' }; }
+      if (payload.action === 'updateOrderDetails') { const t = sandboxOrders.find(o => o.id === payload.orderId); if (t) { Object.assign(t, payload.updates); if (payload.updates && payload.updates.envio !== undefined) t.envio = payload.updates.envio; } return { status: 'success' }; }
       if (payload.action === 'getDispatchWorkspace') return { status: 'success', cycles: ['Domingo', 'Miércoles'], config: { originAddressId: 'uuid-los-yoses', hubId: '' }, orders: sandboxOrders.filter(o => o.paymentGroup === 'PAGADO') };
       return { status: 'success', message: 'OK (Sandbox)' };
     }
