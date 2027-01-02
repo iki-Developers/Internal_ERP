@@ -104,11 +104,14 @@
     td { padding: 0.85rem 0.9rem; border-bottom: 1px solid #181d24; vertical-align: middle; }
     .badge { display: inline-block; padding: 0.2rem 0.62rem; border-radius: 20px; font-size: 0.68rem; font-weight: 600; }
     .badge.pending { background: rgba(212,163,89,0.15); color: var(--warning); border: 1px solid rgba(212,163,89,0.4); }
+    .badge.processed { background: rgba(197,160,89,0.14); color: #e8cfa0; border: 1px dashed rgba(197,160,89,0.55); }
     .badge.paid { background: rgba(95,179,123,0.15); color: var(--success); border: 1px solid rgba(95,179,123,0.4); }
     .badge.canceled { background: rgba(224,108,117,0.15); color: var(--danger); border: 1px solid rgba(224,108,117,0.4); }
     .action-group { display: flex; gap: 0.35rem; flex-wrap: wrap; }
     .btn-mini { padding: 0.35rem 0.62rem; border-radius: 5px; font-size: 0.7rem; font-weight: 600; cursor: pointer; border: 1px solid var(--border-subtle); background: #12171d; color: var(--text-primary); }
-    .btn-mini.approve { border-color: rgba(95,179,123,0.5); color: var(--success); } .btn-mini.cancel { border-color: rgba(224,108,117,0.45); color: var(--danger); }
+    .btn-mini.approve { border-color: rgba(95,179,123,0.5); color: var(--success); }
+    .btn-mini.exception { border-color: rgba(197,160,89,0.5); color: #e8cfa0; }
+    .btn-mini.cancel { border-color: rgba(224,108,117,0.45); color: var(--danger); }
     .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.78); backdrop-filter: blur(3px); z-index: 900; display: none; align-items: center; justify-content: center; padding: 1.2rem; }
     .modal-backdrop.open { display: flex; }
     .modal-card { background: var(--surface-card); border: 1px solid var(--accent-gold); border-radius: 8px; max-width: 660px; width: 100%; padding: 1.7rem; max-height: 90vh; overflow-y: auto; }
@@ -213,6 +216,7 @@
               <option value="ALL">Todos</option>
               <option value="Pendiente de Pago">Pendiente de Pago</option>
               <option value="Pagado">Pagado</option>
+              <option value="Procesado sin Pago">Procesado sin Pago</option>
               <option value="Orden Cancelada">Orden Cancelada</option>
             </select>
           </div>
@@ -287,6 +291,7 @@
         <select id="mdlNewStatus" onchange="toggleConcNoteRequirement()">
           <option value="Pendiente de Pago">Pendiente de Pago</option>
           <option value="Pagado">Pagado</option>
+          <option value="Procesado sin Pago">Procesado sin Pago</option>
           <option value="Orden Cancelada">Orden Cancelada</option>
         </select>
       </div>
@@ -395,8 +400,13 @@
     function normalizePaymentLabel(raw) {
       const s = String(raw || '').trim().toUpperCase();
       if (s.includes('CANCEL')) return 'Orden Cancelada';
+      if (s.includes('PROCESADO') || s.includes('SIN PAGO')) return 'Procesado sin Pago';
       if (s.includes('PAGAD') || s === 'PAID') return 'Pagado';
       return 'Pendiente de Pago';
+    }
+
+    function canProceedInOpsLabel(lbl) {
+      return lbl === 'Pagado' || lbl === 'Procesado sin Pago';
     }
 
     function normalizeIsoClient(raw) {
@@ -424,7 +434,7 @@
       return `${days[dt.getUTCDay()]} ${dt.getUTCDate()} de ${months[dt.getUTCMonth()]} de ${dt.getUTCFullYear()} (a partir de las 6:00 p.m.)`;
     }
 
-      function computeWorkWeekMetaClient(isoDate) {
+    function computeWorkWeekMetaClient(isoDate) {
       const dt = parseIsoUtcNoon(isoDate);
       if (!dt || isNaN(dt.getTime())) return { ww: '', range: '' };
 
@@ -616,7 +626,7 @@
       if (!rows.length) { tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:2rem;">Sin órdenes.</td></tr>`; return; }
       tbody.innerHTML = rows.map(o => {
         const lbl = normalizePaymentLabel(o.estadoPago || o.estadoPagoRaw);
-        const cls = lbl === 'Pagado' ? 'paid' : (lbl === 'Orden Cancelada' ? 'canceled' : 'pending');
+        const cls = lbl === 'Pagado' ? 'paid' : (lbl === 'Procesado sin Pago' ? 'processed' : (lbl === 'Orden Cancelada' ? 'canceled' : 'pending'));
         const oWw = getOrderWorkWeek(o);
         const oDia = getOrderCycleLabel(o);
         return `<tr>
@@ -627,6 +637,7 @@
           <td><span class="badge ${cls}">${esc(lbl)}</span></td>
           <td><div class="action-group">
             ${lbl !== 'Pagado' ? `<button class="btn-mini approve" onclick="setPay('${esc(o.id)}','Pagado')">Pagado</button>` : ''}
+            ${lbl === 'Pendiente de Pago' ? `<button class="btn-mini exception" onclick="setPay('${esc(o.id)}','Procesado sin Pago')">Sin Pago</button>` : ''}
             ${lbl !== 'Orden Cancelada' ? `<button class="btn-mini cancel" onclick="promptCancelOrder('${esc(o.id)}')">Cancelar</button>` : ''}
             <button class="btn-mini" onclick="openEditOrderModal('${esc(o.id)}')">Editar</button>
             <button class="btn-mini" onclick="openConcModal('${esc(o.id)}')">Estado</button>
@@ -785,12 +796,12 @@
 
     async function refreshMisePreview() {
       if (!allOrders.length) await loadOrders();
-      const paid = allOrders.filter(o => normalizePaymentLabel(o.estadoPago || o.estadoPagoRaw) === 'Pagado');
+      const eligible = allOrders.filter(o => canProceedInOpsLabel(normalizePaymentLabel(o.estadoPago || o.estadoPagoRaw)));
       const map = {}; let totalPortions = 0;
-      paid.forEach(o => parseOrderDishesToItems(o.detallePlatos).forEach(it => { if (!it.name) return; if (!map[it.name]) map[it.name] = { qty: 0, orders: new Set() }; map[it.name].qty += it.qty; map[it.name].orders.add(o.id); totalPortions += it.qty; }));
+      eligible.forEach(o => parseOrderDishesToItems(o.detallePlatos).forEach(it => { if (!it.name) return; if (!map[it.name]) map[it.name] = { qty: 0, orders: new Set() }; map[it.name].qty += it.qty; map[it.name].orders.add(o.id); totalPortions += it.qty; }));
       const entries = Object.entries(map).sort((a, b) => b[1].qty - a[1].qty);
-      document.getElementById('miseKpiOrders').textContent = paid.length; document.getElementById('miseKpiPortions').textContent = totalPortions; document.getElementById('miseKpiSkus').textContent = entries.length;
-      document.getElementById('miseTableBody').innerHTML = entries.length ? entries.map(([n, info]) => `<tr><td><strong>${esc(n)}</strong></td><td>${info.qty}</td><td>${info.orders.size}</td><td>ORD_PEDIDOS</td></tr>`).join('') : `<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:2rem;">Sin órdenes pagadas.</td></tr>`;
+      document.getElementById('miseKpiOrders').textContent = eligible.length; document.getElementById('miseKpiPortions').textContent = totalPortions; document.getElementById('miseKpiSkus').textContent = entries.length;
+      document.getElementById('miseTableBody').innerHTML = entries.length ? entries.map(([n, info]) => `<tr><td><strong>${esc(n)}</strong></td><td>${info.qty}</td><td>${info.orders.size}</td><td>ORD_PEDIDOS</td></tr>`).join('') : `<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:2rem;">Sin órdenes elegibles.</td></tr>`;
     }
 
     async function loadDispatchWorkspace() {
@@ -823,8 +834,8 @@
     async function cancelShipment(orderId) { const notes = await askErpDialog({ title: `Cancelar envío ${orderId}`, message: 'Motivo opcional:', withInput: true }); if (notes === null) return; const d = await erpPost({ action: 'cancelShipment', token: erpToken, orderId, notes: notes.trim() }); showToast(d.message || `Estado: ${d.newStatus}`, d.status === 'success' ? 'success' : 'error'); loadDispatchWorkspace(); }
 
     let sandboxOrders = [
-      { id: 'ORD-2027-0841', fecha: '2027-01-01 09:14', workWeek: 'WW53', fechaEntrega: '2027-01-06', diaEntrega: 'Miércoles 6 de enero de 2027 (a partir de las 6:00 p.m.)', cliente: 'Mariana Solís', telefono: '8842-1920', modalidad: 'DELIVERY', total: 42500, envio: 3500, descuento: 0, codigoAplicado: '', pesoKg: 3.4, estadoPago: 'Pendiente de Pago', estadoPagoRaw: 'Pendiente de Pago', paymentGroup: 'PENDIENTE', provincia: 'San José', canton: 'Montes de Oca', distrito: 'San Pedro', senas: 'Los Yoses', requiereFactura: true, numeroCedula: '109870654', detallePlatos: '3x Pollo Ghee & Arroz Retrogradado | 2x Res Umami Bowl', notaInterna: '' },
-      { id: 'ORD-2027-0842', fecha: '2027-01-01 11:30', workWeek: 'WW01', fechaEntrega: '2027-01-13', diaEntrega: 'Miércoles 13 de enero de 2027 (a partir de las 6:00 p.m.)', cliente: 'Carlos Echandi', telefono: '8311-5509', modalidad: 'DELIVERY', total: 36000, envio: 3200, descuento: 0, codigoAplicado: '', pesoKg: 2.8, estadoPago: 'Pagado', estadoPagoRaw: 'Pagado', paymentGroup: 'PAGADO', provincia: 'San José', canton: 'Escazú', distrito: 'San Rafael', senas: 'Torre Oro', requiereFactura: false, numeroCedula: '', detallePlatos: '4x Salmón AOVE & Tubérculos', notaInterna: '' }
+      { id: 'ORD-2027-0841', fecha: '2027-01-01 09:14', workWeek: 'WW02', fechaEntrega: '2027-01-06', diaEntrega: 'Miércoles 6 de enero de 2027 (a partir de las 6:00 p.m.)', cliente: 'Mariana Solís', telefono: '8842-1920', modalidad: 'DELIVERY', total: 42500, envio: 3500, descuento: 0, codigoAplicado: '', pesoKg: 3.4, estadoPago: 'Pendiente de Pago', estadoPagoRaw: 'Pendiente de Pago', paymentGroup: 'PENDIENTE', provincia: 'San José', canton: 'Montes de Oca', distrito: 'San Pedro', senas: 'Los Yoses', requiereFactura: true, numeroCedula: '109870654', detallePlatos: '3x Pollo Ghee & Arroz Retrogradado | 2x Res Umami Bowl', notaInterna: '' },
+      { id: 'ORD-2027-0842', fecha: '2027-01-01 11:30', workWeek: 'WW03', fechaEntrega: '2027-01-13', diaEntrega: 'Miércoles 13 de enero de 2027 (a partir de las 6:00 p.m.)', cliente: 'Carlos Echandi', telefono: '8311-5509', modalidad: 'DELIVERY', total: 36000, envio: 3200, descuento: 0, codigoAplicado: '', pesoKg: 2.8, estadoPago: 'Pagado', estadoPagoRaw: 'Pagado', paymentGroup: 'PAGADO', provincia: 'San José', canton: 'Escazú', distrito: 'San Rafael', senas: 'Torre Oro', requiereFactura: false, numeroCedula: '', detallePlatos: '4x Salmón AOVE & Tubérculos', notaInterna: '' }
     ];
     async function mockSandboxApi(payload) {
       await new Promise(r => setTimeout(r, 150));
@@ -832,10 +843,10 @@
       if (payload.action === 'getMealPrepOrders') return { status: 'success', orders: sandboxOrders };
       if (payload.action === 'updateOrderPaymentStatus') { const t = sandboxOrders.find(o => o.id === payload.orderId); if (t) { t.estadoPago = payload.newStatus; t.estadoPagoRaw = payload.newStatus; t.paymentGroup = classifyPaymentGroupClient(payload.newStatus); t.notaInterna = payload.notaInterna; } return { status: 'success' }; }
       if (payload.action === 'updateOrderDetails') { const t = sandboxOrders.find(o => o.id === payload.orderId); if (t) Object.assign(t, payload.updates); return { status: 'success' }; }
-      if (payload.action === 'getDispatchWorkspace') return { status: 'success', config: { originAddressId: 'uuid-los-yoses', hubId: '' }, orders: sandboxOrders.filter(o => o.paymentGroup === 'PAGADO') };
+      if (payload.action === 'getDispatchWorkspace') return { status: 'success', config: { originAddressId: 'uuid-los-yoses', hubId: '' }, orders: sandboxOrders.filter(o => canProceedInOpsLabel(normalizePaymentLabel(o.estadoPago || o.estadoPagoRaw))) };
       return { status: 'success' };
     }
-    function classifyPaymentGroupClient(raw) { const l = normalizePaymentLabel(raw); return l === 'Pagado' ? 'PAGADO' : (l === 'Orden Cancelada' ? 'CANCELADO' : 'PENDIENTE'); }
+    function classifyPaymentGroupClient(raw) { const l = normalizePaymentLabel(raw); return l === 'Pagado' ? 'PAGADO' : (l === 'Procesado sin Pago' ? 'PROCESADO_SIN_PAGO' : (l === 'Orden Cancelada' ? 'CANCELADO' : 'PENDIENTE')); }
 
     document.getElementById('btnLoginStep1').addEventListener('click', submitStep1Pin);
     document.getElementById('btnLoginStep2').addEventListener('click', submitStep2Otp);
