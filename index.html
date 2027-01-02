@@ -488,7 +488,7 @@
   </div>
 
   <!-- Modal Conciliación -->
-  <div class="modal-backdrop" id="conciliacionModal" onclick="if(event.target===this) closeModal()">
+  <div class="modal-backdrop" id="conciliacionModal" onmousedown="if(event.target===this) this.dataset.down='1'" onclick="if(event.target===this && this.dataset.down==='1') closeModal(); this.dataset.down='';">
     <div class="modal-card">
       <span class="kicker">Conciliación de Orden</span>
       <h2 id="mdlOrdId" style="font-family:var(--font-editorial);font-size:1.35rem;margin-bottom:0.6rem;"></h2>
@@ -516,7 +516,7 @@
   </div>
 
   <!-- Modal Editar Orden -->
-  <div class="modal-backdrop" id="editOrderModal" onclick="if(event.target===this) closeEditOrderModal()">
+  <div class="modal-backdrop" id="editOrderModal" onmousedown="if(event.target===this) this.dataset.down='1'" onclick="if(event.target===this && this.dataset.down==='1') closeEditOrderModal(); this.dataset.down='';">
     <div class="modal-card">
       <span class="kicker">Edición Operativa</span>
       <h2 id="editOrdTitle" style="font-family:var(--font-editorial);font-size:1.35rem;margin-bottom:0.8rem;"></h2>
@@ -549,7 +549,7 @@
   </div>
 
   <!-- Modal Tracking -->
-  <div class="modal-backdrop" id="trackingModal" onclick="if(event.target===this) document.getElementById('trackingModal').classList.remove('open')">
+  <div class="modal-backdrop" id="trackingModal" onmousedown="if(event.target===this) this.dataset.down='1'" onclick="if(event.target===this && this.dataset.down==='1') document.getElementById('trackingModal').classList.remove('open'); this.dataset.down='';">
     <div class="modal-card">
       <span class="kicker" id="trkKicker">Seguimiento Repartico</span>
       <h2 id="trkTitle" style="font-family:var(--font-editorial);font-size:1.35rem;margin-bottom:0.6rem;"></h2>
@@ -1005,13 +1005,18 @@
     function serializeDishItems(items) {
       return (items || []).map(it => ({ name: String(it.name || '').trim(), qty: Math.max(0, parseInt(it.qty, 10) || 0) })).filter(it => it.name && it.qty > 0).map(it => `${it.qty}x ${it.name}`).join(' | ');
     }
+    function normalizeModalidadForSelect(raw) {
+      const s = String(raw || '').trim().toUpperCase();
+      if (s.includes('PICKUP') || s.includes('RETIRO')) return 'Pickup';
+      return 'Delivery';
+    }
     async function openEditOrderModal(orderId) {
       const o = allOrders.find(x => x.id === orderId); if (!o) return;
       selectedOrderId = orderId;
       document.getElementById('editOrdTitle').textContent = `Editar ${o.id} — ${o.cliente}`;
       document.getElementById('editOrdWorkWeek').value = o.workWeek || 'WW01';
-      document.getElementById('editOrdCycleDay').value = o.diaEntrega === 'Miércoles' ? 'Miércoles' : 'Domingo';
-      document.getElementById('editOrdMode').value = o.modalidad === 'Pickup' ? 'Pickup' : 'Delivery';
+      document.getElementById('editOrdCycleDay').value = String(o.diaEntrega || '').toLowerCase().includes('mi') ? 'Miércoles' : 'Domingo';
+      document.getElementById('editOrdMode').value = normalizeModalidadForSelect(o.modalidad);
       document.getElementById('editOrdTotal').value = Number(o.total) || 0;
       editDishItems = parseOrderDishesToItems(o.detallePlatos || '');
       await loadCatalogDishesIfNeeded();
@@ -1040,12 +1045,19 @@
     async function saveOrderEdits() {
       const note = document.getElementById('editOrdNote').value.trim();
       if (!note) return showToast('Comentario obligatorio.', 'warning');
+      const items = (editDishItems || [])
+        .map(it => ({ nombre: String(it.name || '').trim(), cantidad: Math.max(1, parseInt(it.qty, 10) || 1) }))
+        .filter(it => it.nombre);
       const detallePlatos = serializeDishItems(editDishItems);
-      if (!detallePlatos) return showToast('Conserva al menos un platillo.', 'warning');
+      if (!items.length || !detallePlatos) return showToast('Conserva al menos un platillo.', 'warning');
+
+      const modeSelect = document.getElementById('editOrdMode').value;
+      const modalidadBackend = modeSelect === 'Pickup' ? 'RETIRO_LABORATORIO' : 'DELIVERY';
+
       const updates = {
         workWeek: document.getElementById('editOrdWorkWeek').value.trim() || 'WW01',
         diaEntrega: document.getElementById('editOrdCycleDay').value,
-        modalidad: document.getElementById('editOrdMode').value,
+        modalidad: modalidadBackend,
         total: Number(document.getElementById('editOrdTotal').value) || 0,
         detallePlatos,
         canton: document.getElementById('editOrdCanton').value.trim(),
@@ -1056,7 +1068,16 @@
       closeEditOrderModal();
       showLoading(`Guardando ${selectedOrderId}...`);
       try {
-        const d = await erpPost({ action: 'updateOrderDetails', token: erpToken, orderId: selectedOrderId, updates });
+        const d = await erpPost({
+          action: 'updateOrderDetails',
+          token: erpToken,
+          orderId: selectedOrderId,
+          items,
+          diaEntrega: updates.diaEntrega,
+          modalidad: updates.modalidad,
+          notaInterna: note,
+          updates
+        });
         hideLoading();
         if (d.status === 'success') { showToast('Orden actualizada.', 'success'); loadOrders(); }
         else showToast(d.message || 'Error al guardar.', 'error');
@@ -1165,7 +1186,6 @@
       return { status: 'success', message: 'OK (Sandbox)' };
     }
 
-    // Bindings explícitos para evitar fallos de scope en GitHub Pages
     document.getElementById('btnLoginStep1').addEventListener('click', submitStep1Pin);
     document.getElementById('btnLoginStep2').addEventListener('click', submitStep2Otp);
     document.getElementById('btnOpenReset').addEventListener('click', openResetPinBox);
