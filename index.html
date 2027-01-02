@@ -95,7 +95,7 @@
     .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 1.25rem; }
     .kpi-card { background: var(--surface-card); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 1rem 1.2rem; } .kpi-card small { display: block; font-size: 0.69rem; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.25rem; } .kpi-card strong { font-size: 1.38rem; }
     .filters-bar, .config-bar, .sim-box { background: var(--surface-card); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 1rem; margin-bottom: 1.2rem; }
-    .filters-bar { display: grid; grid-template-columns: 1.2fr 1.1fr 1fr 1fr auto; gap: 0.75rem; align-items: end; }
+    .filters-bar { display: grid; grid-template-columns: 1.2fr 1.6fr 1fr auto; gap: 0.75rem; align-items: end; }
     .config-bar { display: grid; grid-template-columns: 1.4fr 1fr auto auto; gap: 0.8rem; align-items: end; }
     .sim-box { display: none; border-color: rgba(197,160,89,0.45); background: #101418; } .sim-box.visible { display: block; }
     .table-card { background: var(--surface-card); border: 1px solid var(--border-subtle); border-radius: 8px; overflow-x: auto; }
@@ -109,9 +109,7 @@
     .badge.canceled { background: rgba(224,108,117,0.15); color: var(--danger); border: 1px solid rgba(224,108,117,0.4); }
     .action-group { display: flex; gap: 0.35rem; flex-wrap: wrap; }
     .btn-mini { padding: 0.35rem 0.62rem; border-radius: 5px; font-size: 0.7rem; font-weight: 600; cursor: pointer; border: 1px solid var(--border-subtle); background: #12171d; color: var(--text-primary); }
-    .btn-mini.approve { border-color: rgba(95,179,123,0.5); color: var(--success); }
-    .btn-mini.exception { border-color: rgba(197,160,89,0.5); color: #e8cfa0; }
-    .btn-mini.cancel { border-color: rgba(224,108,117,0.45); color: var(--danger); }
+    .btn-mini.approve { border-color: rgba(95,179,123,0.5); color: var(--success); } .btn-mini.exception { border-color: rgba(197,160,89,0.5); color: #e8cfa0; } .btn-mini.cancel { border-color: rgba(224,108,117,0.45); color: var(--danger); }
     .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.78); backdrop-filter: blur(3px); z-index: 900; display: none; align-items: center; justify-content: center; padding: 1.2rem; }
     .modal-backdrop.open { display: flex; }
     .modal-card { background: var(--surface-card); border: 1px solid var(--accent-gold); border-radius: 8px; max-width: 660px; width: 100%; padding: 1.7rem; max-height: 90vh; overflow-y: auto; }
@@ -194,7 +192,7 @@
 
       <section class="view-panel" id="view-confirmacion">
         <div class="topbar">
-          <div><span class="kicker">Producción · Meal Prep</span><h1>Recepción y Gestión de Órdenes</h1><p>Conciliación de pagos, Work Week y ciclos derivados de la fecha de entrega.</p></div>
+          <div><span class="kicker">Producción · Meal Prep</span><h1>Recepción y Gestión de Órdenes</h1><p>Conciliación de pagos, ciclos y edición operativa.</p></div>
           <button type="button" class="btn-outline" onclick="loadOrders()">&#8635; Actualizar</button>
         </div>
         <div class="kpi-strip">
@@ -205,11 +203,7 @@
         </div>
         <div class="filters-bar">
           <div><label for="fltSearch">Buscar</label><input type="text" id="fltSearch" placeholder="ORD-..., cliente, teléfono..." oninput="renderOrdersTable()"></div>
-          <div><label for="fltWorkWeek">Work Week</label><select id="fltWorkWeek" onchange="renderOrdersTable()"><option value="ALL">Todos los Work Weeks</option></select></div>
-          <div>
-            <label for="fltCycle">Ciclo (Día / Fecha)</label>
-            <select id="fltCycle" onchange="renderOrdersTable()"><option value="ALL">Todos los ciclos</option></select>
-          </div>
+          <div><label for="fltCycle">Ciclo</label><select id="fltCycle" onchange="renderOrdersTable()"><option value="ALL">Todos los ciclos</option></select></div>
           <div>
             <label for="fltStatus">Estado</label>
             <select id="fltStatus" onchange="renderOrdersTable()">
@@ -373,13 +367,9 @@
     let isDeptDropdownOpen = false;
     let openProductGroups = { mealprep: true };
 
-    let allOrders = [];
-    let catalogDishes = [];
-    let editDishItems = [];
+    let allOrders = [], catalogDishes = [], editDishItems = [];
     let editOrderMeta = { shippingFee: 0, discount: 0, codigoAplicado: '', workWeek: '', fallbackUnitPrices: {} };
-    let dispatchOrders = [];
-    let modeSelections = {};
-    let selectedOrderId = null;
+    let dispatchOrders = [], modeSelections = {}, selectedOrderId = null;
 
     if (!isApiConfigured) { document.getElementById('demoPreviewBox').style.display = 'block'; showAuthMsg('info', 'erp-config.js sin URL activa. Puedes usar Vista Previa (Modo Sandbox).'); }
 
@@ -388,13 +378,10 @@
     function hideLoading() { document.getElementById('loadingOverlay').classList.remove('active'); }
     function showAuthMsg(type, text) { const el = document.getElementById('authMsg'); el.className = `status-msg ${type}`; el.textContent = text; }
     function showToast(message, type = 'info') {
-      const stack = document.getElementById('toastStack');
-      const item = document.createElement('div');
+      const stack = document.getElementById('toastStack'), item = document.createElement('div');
       item.className = `toast-item ${type}`;
       item.innerHTML = `<div>${esc(message)}</div><button type="button" style="background:none;border:none;color:var(--text-muted);cursor:pointer;">&times;</button>`;
-      item.querySelector('button').onclick = () => item.remove();
-      stack.appendChild(item);
-      setTimeout(() => item.remove(), 4500);
+      item.querySelector('button').onclick = () => item.remove(); stack.appendChild(item); setTimeout(() => item.remove(), 4500);
     }
 
     function normalizePaymentLabel(raw) {
@@ -404,70 +391,39 @@
       if (s.includes('PAGAD') || s === 'PAID') return 'Pagado';
       return 'Pendiente de Pago';
     }
-
-    function canProceedInOpsLabel(lbl) {
-      return lbl === 'Pagado' || lbl === 'Procesado sin Pago';
-    }
+    function canProceedInOpsLabel(lbl) { return lbl === 'Pagado' || lbl === 'Procesado sin Pago'; }
 
     function normalizeIsoClient(raw) {
       if (!raw) return '';
       const s = String(raw).trim();
-      const mIso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-      if (mIso) return `${mIso[1]}-${mIso[2]}-${mIso[3]}`;
-      const mSlash = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-      if (mSlash) return `${mSlash[3]}-${String(Number(mSlash[2])).padStart(2,'0')}-${String(Number(mSlash[1])).padStart(2,'0')}`;
+      const mIso = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (mIso) return `${mIso[1]}-${mIso[2]}-${mIso[3]}`;
+      const mSlash = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (mSlash) return `${mSlash[3]}-${String(Number(mSlash[2])).padStart(2,'0')}-${String(Number(mSlash[1])).padStart(2,'0')}`;
       return '';
     }
-
     function parseIsoUtcNoon(isoDate) {
-      const norm = normalizeIsoClient(isoDate);
-      const m = norm.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-      if (!m) return null;
-      return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0));
+      const norm = normalizeIsoClient(isoDate), m = norm.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0)) : null;
     }
-
     function formatStandardDeliveryDayClient(isoDate, fallback) {
-      const dt = parseIsoUtcNoon(isoDate);
-      if (!dt || isNaN(dt.getTime())) return String(fallback || '');
+      const dt = parseIsoUtcNoon(isoDate); if (!dt || isNaN(dt.getTime())) return String(fallback || '');
       const days = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
       const months = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
       return `${days[dt.getUTCDay()]} ${dt.getUTCDate()} de ${months[dt.getUTCMonth()]} de ${dt.getUTCFullYear()} (a partir de las 6:00 p.m.)`;
     }
-
     function computeWorkWeekMetaClient(isoDate) {
-      const dt = parseIsoUtcNoon(isoDate);
-      if (!dt || isNaN(dt.getTime())) return { ww: '', range: '' };
-
-      const msPerDay = 86400000;
-      const anchorMonday = new Date(Date.UTC(2026, 11, 28, 12, 0, 0)); // WW01: 28 dic 2026 (Lunes)
+      const dt = parseIsoUtcNoon(isoDate); if (!dt || isNaN(dt.getTime())) return { ww: '', range: '' };
+      const msPerDay = 86400000, anchorMonday = new Date(Date.UTC(2026, 11, 28, 12, 0, 0));
       const targetMonday = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate(), 12, 0, 0));
-      const dow = targetMonday.getUTCDay() || 7; // Lunes=1 ... Domingo=7
-      targetMonday.setUTCDate(targetMonday.getUTCDate() - (dow - 1));
-
+      const dow = targetMonday.getUTCDay() || 7; targetMonday.setUTCDate(targetMonday.getUTCDate() - (dow - 1));
       let weekNumber = Math.round((targetMonday.getTime() - anchorMonday.getTime()) / (7 * msPerDay)) + 1;
-      if (weekNumber < 1) {
-        weekNumber = 52 + weekNumber;
-        if (weekNumber < 1) weekNumber = 1;
-      }
-
-      const ww = 'WW' + String(weekNumber).padStart(2, '0');
-      const sunday = new Date(targetMonday.getTime() + 6 * msPerDay);
+      if (weekNumber < 1) { weekNumber = 52 + weekNumber; if (weekNumber < 1) weekNumber = 1; }
+      const ww = 'WW' + String(weekNumber).padStart(2, '0'), sunday = new Date(targetMonday.getTime() + 6 * msPerDay);
       const monthsShort = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
       const fmt = d => `${String(d.getUTCDate()).padStart(2,'0')} ${monthsShort[d.getUTCMonth()]}`;
       return { ww, range: `${fmt(targetMonday)} – ${fmt(sunday)}` };
     }
-
-    function getOrderWorkWeek(o) {
-      const iso = normalizeIsoClient(o.fechaEntrega);
-      if (iso) return computeWorkWeekMetaClient(iso).ww;
-      return String(o.workWeek || '').trim();
-    }
-
-    function getOrderCycleLabel(o) {
-      const iso = normalizeIsoClient(o.fechaEntrega);
-      if (iso) return formatStandardDeliveryDayClient(iso, o.diaEntrega);
-      return String(o.diaEntrega || '').trim();
-    }
+    function getOrderWorkWeek(o) { const iso = normalizeIsoClient(o.fechaEntrega); return iso ? computeWorkWeekMetaClient(iso).ww : String(o.workWeek || '').trim(); }
+    function getOrderCycleLabel(o) { const iso = normalizeIsoClient(o.fechaEntrega); return iso ? formatStandardDeliveryDayClient(iso, o.diaEntrega) : String(o.diaEntrega || '').trim(); }
 
     function askErpDialog({ kicker = 'Confirmación', title = '', message = '', withInput = false, inputLabel = 'Motivo', confirmText = 'Confirmar' }) {
       return new Promise(resolve => {
@@ -497,8 +453,7 @@
       if (!email || !pin) return showAuthMsg('error', 'Completa correo y PIN.');
       showLoading("Verificando PIN...");
       try { const d = await erpPost({ action: 'authStep1Pin', email, pin }); hideLoading();
-        if (d.status === 'otp_sent') { document.getElementById('step1PinBox').style.display = 'none'; document.getElementById('step2OtpBox').style.display = 'block'; showAuthMsg('info', d.message); }
-        else showAuthMsg('error', d.message || 'Acceso denegado.');
+        if (d.status === 'otp_sent') { document.getElementById('step1PinBox').style.display = 'none'; document.getElementById('step2OtpBox').style.display = 'block'; showAuthMsg('info', d.message); } else showAuthMsg('error', d.message || 'Acceso denegado.');
       } catch (e) { hideLoading(); showAuthMsg('error', 'Error de conexión con Apps Script.'); }
     }
     async function submitStep2Otp() {
@@ -506,8 +461,7 @@
       if (!otp) return showAuthMsg('error', 'Ingresa el código 2FA.');
       showLoading("Validando 2FA...");
       try { const d = await erpPost({ action: 'authStep2Otp', email, pin, otp }); hideLoading();
-        if (d.status === 'success') { erpToken = d.token; sessionStorage.setItem('ikigai_erp_token', erpToken); enterErpShell(d.user); }
-        else showAuthMsg('error', d.message || 'Código 2FA inválido.');
+        if (d.status === 'success') { erpToken = d.token; sessionStorage.setItem('ikigai_erp_token', erpToken); enterErpShell(d.user); } else showAuthMsg('error', d.message || 'Código 2FA inválido.');
       } catch (e) { hideLoading(); showAuthMsg('error', 'Error de red al validar 2FA.'); }
     }
     async function submitResetPinRequest() {
@@ -516,8 +470,7 @@
       if (!isApiConfigured) return showAuthMsg('info', 'Conecta erp-config.js para enviar OTP real.');
       showLoading("Enviando código OTP...");
       try { const d = await erpPost({ action: 'requestPinResetOtp', email }); hideLoading();
-        if (d.status === 'otp_sent') { document.getElementById('resetStep2Fields').style.display = 'block'; showAuthMsg('info', d.message); }
-        else showAuthMsg('error', d.message || 'No se pudo enviar el código.');
+        if (d.status === 'otp_sent') { document.getElementById('resetStep2Fields').style.display = 'block'; showAuthMsg('info', d.message); } else showAuthMsg('error', d.message || 'No se pudo enviar el código.');
       } catch (e) { hideLoading(); showAuthMsg('error', 'Error de conexión al solicitar OTP.'); }
     }
     async function submitResetPinConfirm() {
@@ -525,8 +478,7 @@
       if (!email || !otp || !newPin) return showAuthMsg('error', 'Completa correo, OTP y nuevo PIN.');
       showLoading("Actualizando PIN...");
       try { const d = await erpPost({ action: 'confirmPinResetOtp', email, otp, newPin }); hideLoading();
-        if (d.status === 'success') { document.getElementById('erpEmail').value = email; document.getElementById('erpPin').value = ''; document.getElementById('resetOtp').value = ''; document.getElementById('resetNewPin').value = ''; backToStep1(); showAuthMsg('info', d.message); }
-        else showAuthMsg('error', d.message || 'No se pudo restablecer el PIN.');
+        if (d.status === 'success') { document.getElementById('erpEmail').value = email; document.getElementById('erpPin').value = ''; document.getElementById('resetOtp').value = ''; document.getElementById('resetNewPin').value = ''; backToStep1(); showAuthMsg('info', d.message); } else showAuthMsg('error', d.message || 'No se pudo restablecer el PIN.');
       } catch (e) { hideLoading(); showAuthMsg('error', 'Error de red al restablecer el PIN.'); }
     }
     async function checkExistingSession() { if (!erpToken || !isApiConfigured) return; try { const d = await erpPost({ action: 'validateSession', token: erpToken }); if (d.status === 'success') enterErpShell(d.user); else { sessionStorage.removeItem('ikigai_erp_token'); erpToken = ''; } } catch (e) {} }
@@ -562,56 +514,31 @@
       showLoading("Cargando órdenes...");
       try { const d = await erpPost({ action: 'getMealPrepOrders', token: erpToken }); hideLoading();
         if (d.status === 'unauthorized') return logoutErp();
-        if (d.status === 'success') { allOrders = d.orders || []; populateWorkWeekAndCycleFilters(); renderOrdersTable(); }
+        if (d.status === 'success') { allOrders = d.orders || []; populateCycleFilter(); renderOrdersTable(); }
       } catch (e) { hideLoading(); showToast('Error al cargar órdenes.', 'error'); }
     }
 
     function buildDeliveryDatesList() {
       const map = new Map();
       allOrders.forEach(o => {
-        const iso = normalizeIsoClient(o.fechaEntrega);
-        if (!iso) return;
-        const meta = computeWorkWeekMetaClient(iso);
-        const dia = formatStandardDeliveryDayClient(iso, o.diaEntrega);
+        const iso = normalizeIsoClient(o.fechaEntrega); if (!iso) return;
+        const meta = computeWorkWeekMetaClient(iso), dia = formatStandardDeliveryDayClient(iso, o.diaEntrega);
         map.set(iso, { iso, ww: meta.ww, range: meta.range, dia, label: `${meta.ww} · ${dia}` });
       });
       return Array.from(map.values()).sort((a, b) => a.iso.localeCompare(b.iso));
     }
 
-    function populateWorkWeekAndCycleFilters() {
-      const wwSel = document.getElementById('fltWorkWeek');
-      const cycSel = document.getElementById('fltCycle');
-      const prevWw = wwSel.value;
-      const prevCyc = cycSel.value;
-
-      const wwMap = new Map();
-      allOrders.forEach(o => {
-        const iso = normalizeIsoClient(o.fechaEntrega);
-        const meta = iso ? computeWorkWeekMetaClient(iso) : { ww: String(o.workWeek || '').trim(), range: '' };
-        if (meta.ww) wwMap.set(meta.ww, meta.range);
-      });
-      const wwEntries = Array.from(wwMap.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-      wwSel.innerHTML = `<option value="ALL">Todos los Work Weeks</option>` + wwEntries.map(([ww, rng]) => `<option value="${esc(ww)}">${esc(rng ? `${ww} (${rng})` : ww)}</option>`).join('');
-      if (wwMap.has(prevWw)) wwSel.value = prevWw;
-
-      const dates = buildDeliveryDatesList();
+    function populateCycleFilter() {
+      const cycSel = document.getElementById('fltCycle'), prevCyc = cycSel.value, dates = buildDeliveryDatesList();
       cycSel.innerHTML = `<option value="ALL">Todos los ciclos</option>` + dates.map(d => `<option value="${esc(d.iso)}">${esc(d.label)}</option>`).join('');
       if (dates.some(d => d.iso === prevCyc)) cycSel.value = prevCyc;
     }
 
-    function resetFilters() { document.getElementById('fltSearch').value = ''; document.getElementById('fltWorkWeek').value = 'ALL'; document.getElementById('fltCycle').value = 'ALL'; document.getElementById('fltStatus').value = 'ALL'; renderOrdersTable(); }
+    function resetFilters() { document.getElementById('fltSearch').value = ''; document.getElementById('fltCycle').value = 'ALL'; document.getElementById('fltStatus').value = 'ALL'; renderOrdersTable(); }
 
     function renderOrdersTable() {
-      const q = document.getElementById('fltSearch').value.trim().toLowerCase();
-      const ww = document.getElementById('fltWorkWeek').value;
-      const cyc = document.getElementById('fltCycle').value;
-      const st = document.getElementById('fltStatus').value;
-
-      const scoped = allOrders.filter(o => {
-        const oWw = getOrderWorkWeek(o);
-        const oIso = normalizeIsoClient(o.fechaEntrega);
-        return (ww === 'ALL' || oWw === ww) && (cyc === 'ALL' || oIso === cyc);
-      });
+      const q = document.getElementById('fltSearch').value.trim().toLowerCase(), cyc = document.getElementById('fltCycle').value, st = document.getElementById('fltStatus').value;
+      const scoped = allOrders.filter(o => cyc === 'ALL' || normalizeIsoClient(o.fechaEntrega) === cyc);
 
       document.getElementById('kpiPending').textContent = scoped.filter(o => normalizePaymentLabel(o.estadoPago || o.estadoPagoRaw) === 'Pendiente de Pago').length;
       document.getElementById('kpiPaid').textContent = scoped.filter(o => normalizePaymentLabel(o.estadoPago || o.estadoPagoRaw) === 'Pagado').length;
@@ -627,12 +554,10 @@
       tbody.innerHTML = rows.map(o => {
         const lbl = normalizePaymentLabel(o.estadoPago || o.estadoPagoRaw);
         const cls = lbl === 'Pagado' ? 'paid' : (lbl === 'Procesado sin Pago' ? 'processed' : (lbl === 'Orden Cancelada' ? 'canceled' : 'pending'));
-        const oWw = getOrderWorkWeek(o);
-        const oDia = getOrderCycleLabel(o);
         return `<tr>
           <td><strong style="color:var(--accent-gold);display:block;">${esc(o.id)}</strong><small style="color:var(--text-muted);">${esc(o.fecha)}</small></td>
           <td><strong>${esc(o.cliente)}</strong><br><small style="color:var(--text-muted);">${esc(o.telefono)}</small></td>
-          <td><strong>${esc(oWw || '-')}</strong><br><small style="color:var(--text-muted);">${esc(oDia || '-')}</small></td>
+          <td><strong>${esc(getOrderWorkWeek(o) || '-')}</strong><br><small style="color:var(--text-muted);">${esc(getOrderCycleLabel(o) || '-')}</small></td>
           <td><strong>₡${Number(o.total).toLocaleString('es-CR')}</strong></td>
           <td><span class="badge ${cls}">${esc(lbl)}</span></td>
           <td><div class="action-group">
@@ -648,29 +573,24 @@
 
     function toggleConcNoteRequirement() { document.getElementById('mdlNoteLabel').textContent = document.getElementById('mdlNewStatus').value === 'Orden Cancelada' ? 'Comentario / Motivo (Mandatorio)' : 'Nota Interna'; }
     function openConcModal(id) {
-      const o = allOrders.find(x => x.id === id); if (!o) return;
-      selectedOrderId = id;
+      const o = allOrders.find(x => x.id === id); if (!o) return; selectedOrderId = id;
       document.getElementById('mdlOrdId').textContent = `${o.id} — ${o.cliente}`;
       document.getElementById('mdlDishes').textContent = o.detallePlatos || '-';
       document.getElementById('mdlAddress').textContent = `${getOrderCycleLabel(o) || ''} · ${[o.provincia, o.canton, o.distrito].filter(Boolean).join(', ')} · ${o.senas || ''}`;
       document.getElementById('mdlBilling').textContent = o.requiereFactura ? `Sí (${o.numeroCedula || ''})` : 'No';
       document.getElementById('mdlPrevNote').textContent = o.notaInterna || '—';
       document.getElementById('mdlNewStatus').value = normalizePaymentLabel(o.estadoPago || o.estadoPagoRaw);
-      document.getElementById('mdlNote').value = '';
-      toggleConcNoteRequirement();
-      document.getElementById('conciliacionModal').classList.add('open');
+      document.getElementById('mdlNote').value = ''; toggleConcNoteRequirement(); document.getElementById('conciliacionModal').classList.add('open');
     }
     function closeModal() { document.getElementById('conciliacionModal').classList.remove('open'); }
     async function confirmModalStatusChange() {
       const st = document.getElementById('mdlNewStatus').value, note = document.getElementById('mdlNote').value.trim();
       if (st === 'Orden Cancelada' && !note) return showToast('Comentario obligatorio para cancelar.', 'warning');
-      closeModal();
-      await setPay(selectedOrderId, st, note);
+      closeModal(); await setPay(selectedOrderId, st, note);
     }
     async function promptCancelOrder(orderId) {
       const note = await askErpDialog({ kicker: 'Cancelación · Mandatorio', title: `Cancelar ${orderId}`, message: 'Ingresa el motivo de cancelación:', withInput: true, confirmText: 'Confirmar Cancelación' });
-      if (note === null) return;
-      if (!note.trim()) return showToast('El comentario es obligatorio.', 'warning');
+      if (note === null) return; if (!note.trim()) return showToast('El comentario es obligatorio.', 'warning');
       await setPay(orderId, 'Orden Cancelada', note.trim());
     }
     async function setPay(orderId, newStatus, notaInterna = '') {
@@ -691,73 +611,44 @@
     function getDishPriceFromCatalog(name) { const key = String(name || '').trim().toUpperCase(); const found = catalogDishes.find(d => String(d.nombre || d.name || '').trim().toUpperCase() === key); if (found && !isNaN(Number(found.precio ?? found.price))) return Number(found.precio ?? found.price); return Number(editOrderMeta.fallbackUnitPrices[key]) || 0; }
 
     function recalculateOrderTotalPreview() {
-      let subtotal = 0;
-      (editDishItems || []).forEach(it => { const qty = Math.max(0, parseInt(it.qty, 10) || 0); const name = String(it.name || '').trim(); if (name && qty > 0) subtotal += qty * getDishPriceFromCatalog(name); });
+      let subtotal = 0; (editDishItems || []).forEach(it => { const qty = Math.max(0, parseInt(it.qty, 10) || 0), name = String(it.name || '').trim(); if (name && qty > 0) subtotal += qty * getDishPriceFromCatalog(name); });
       const shipping = document.getElementById('editOrdMode').value === 'Pickup' ? 0 : (Number(editOrderMeta.shippingFee) || 0);
-      const baseDiscount = Number(editOrderMeta.discount) || 0;
-      const codigo = String(document.getElementById('editOrdCodigo').value || '').trim().toUpperCase();
+      const baseDiscount = Number(editOrderMeta.discount) || 0, codigo = String(document.getElementById('editOrdCodigo').value || '').trim().toUpperCase();
       const total = Math.max(0, subtotal - baseDiscount + shipping);
       document.getElementById('editOrdTotal').value = '₡' + total.toLocaleString('es-CR');
       document.getElementById('editOrdCalcBreakdown').textContent = `Platillos: ₡${subtotal.toLocaleString('es-CR')} · Envío: ₡${shipping.toLocaleString('es-CR')} · Descuento base: -₡${baseDiscount.toLocaleString('es-CR')}${codigo ? ` · Código: ${codigo}` : ''}`;
       return { subtotal, shipping, baseDiscount, codigo, total };
     }
-
-    function syncEditCycleFields() {
-      const iso = document.getElementById('editOrdCycleSlot').value;
-      if (iso) document.getElementById('editOrdFechaEntrega').value = iso;
-    }
+    function syncEditCycleFields() { const iso = document.getElementById('editOrdCycleSlot').value; if (iso) document.getElementById('editOrdFechaEntrega').value = iso; }
     function syncEditCycleFromDate() {
-      const iso = normalizeIsoClient(document.getElementById('editOrdFechaEntrega').value);
-      if (!iso) return;
-      const sel = document.getElementById('editOrdCycleSlot');
-      const meta = computeWorkWeekMetaClient(iso);
-      const lbl = `${meta.ww} · ${formatStandardDeliveryDayClient(iso)}`;
-      if (!Array.from(sel.options).some(o => o.value === iso)) {
-        const opt = document.createElement('option'); opt.value = iso; opt.textContent = lbl; sel.appendChild(opt);
-      }
+      const iso = normalizeIsoClient(document.getElementById('editOrdFechaEntrega').value); if (!iso) return;
+      const sel = document.getElementById('editOrdCycleSlot'), meta = computeWorkWeekMetaClient(iso), lbl = `${meta.ww} · ${formatStandardDeliveryDayClient(iso)}`;
+      if (!Array.from(sel.options).some(o => o.value === iso)) { const opt = document.createElement('option'); opt.value = iso; opt.textContent = lbl; sel.appendChild(opt); }
       sel.value = iso;
     }
 
     async function openEditOrderModal(orderId) {
-      const o = allOrders.find(x => x.id === orderId); if (!o) return;
-      selectedOrderId = orderId;
+      const o = allOrders.find(x => x.id === orderId); if (!o) return; selectedOrderId = orderId;
       document.getElementById('editOrdTitle').textContent = `Editar ${o.id} — ${o.cliente}`;
-
-      const sel = document.getElementById('editOrdCycleSlot');
-      const dates = buildDeliveryDatesList();
-      const iso = normalizeIsoClient(o.fechaEntrega) || '2027-01-06';
+      const sel = document.getElementById('editOrdCycleSlot'), dates = buildDeliveryDatesList(), iso = normalizeIsoClient(o.fechaEntrega) || '2027-01-06';
       sel.innerHTML = dates.map(d => `<option value="${esc(d.iso)}">${esc(d.label)}</option>`).join('');
-      if (!dates.some(d => d.iso === iso)) {
-        const meta = computeWorkWeekMetaClient(iso);
-        const opt = document.createElement('option'); opt.value = iso; opt.textContent = `${meta.ww} · ${formatStandardDeliveryDayClient(iso, o.diaEntrega)}`; sel.appendChild(opt);
-      }
-      sel.value = iso;
-      document.getElementById('editOrdFechaEntrega').value = iso;
-
+      if (!dates.some(d => d.iso === iso)) { const meta = computeWorkWeekMetaClient(iso); const opt = document.createElement('option'); opt.value = iso; opt.textContent = `${meta.ww} · ${formatStandardDeliveryDayClient(iso, o.diaEntrega)}`; sel.appendChild(opt); }
+      sel.value = iso; document.getElementById('editOrdFechaEntrega').value = iso;
       document.getElementById('editOrdMode').value = normalizeModalidadForSelect(o.modalidad);
       document.getElementById('editOrdCodigo').value = o.codigoAplicado || '';
       editDishItems = parseOrderDishesToItems(o.detallePlatos || '');
       const totalQty = editDishItems.reduce((s, it) => s + (parseInt(it.qty, 10) || 0), 0) || 1;
-      const inferredSub = Math.max(0, (Number(o.total) || 0) - (Number(o.envio) || 0) + (Number(o.descuento) || 0));
-      const fallbackMap = {};
+      const inferredSub = Math.max(0, (Number(o.total) || 0) - (Number(o.envio) || 0) + (Number(o.descuento) || 0)), fallbackMap = {};
       editDishItems.forEach(it => { if (it.name) fallbackMap[it.name.toUpperCase()] = Math.round(inferredSub / totalQty); });
       editOrderMeta = { shippingFee: Number(o.envio) || 3500, discount: Number(o.descuento) || 0, codigoAplicado: o.codigoAplicado || '', workWeek: getOrderWorkWeek(o), fallbackUnitPrices: fallbackMap };
-
-      await loadCatalogDishesIfNeeded();
-      renderEditDishRows();
-      document.getElementById('editOrdCanton').value = o.canton || '';
-      document.getElementById('editOrdDistrito').value = o.distrito || '';
-      document.getElementById('editOrdSenas').value = o.senas || '';
-      document.getElementById('editOrdNote').value = '';
-      recalculateOrderTotalPreview();
-      document.getElementById('editOrderModal').classList.add('open');
+      await loadCatalogDishesIfNeeded(); renderEditDishRows();
+      document.getElementById('editOrdCanton').value = o.canton || ''; document.getElementById('editOrdDistrito').value = o.distrito || ''; document.getElementById('editOrdSenas').value = o.senas || ''; document.getElementById('editOrdNote').value = '';
+      recalculateOrderTotalPreview(); document.getElementById('editOrderModal').classList.add('open');
     }
-
     function renderEditDishRows() {
       const wrap = document.getElementById('editOrderDishesList');
       wrap.innerHTML = editDishItems.map((it, idx) => {
-        const names = new Set(catalogDishes.map(d => d.nombre || d.name).filter(Boolean));
-        if (it.name) names.add(it.name);
+        const names = new Set(catalogDishes.map(d => d.nombre || d.name).filter(Boolean)); if (it.name) names.add(it.name);
         const opts = Array.from(names).map(n => `<option value="${esc(n)}" ${n === it.name ? 'selected' : ''}>${esc(n)}</option>`).join('');
         return `<div style="display:grid;grid-template-columns:1fr 84px auto;gap:0.45rem;align-items:center;"><select onchange="editDishItems[${idx}].name=this.value;recalculateOrderTotalPreview();">${opts}</select><input type="number" min="1" value="${it.qty}" onchange="editDishItems[${idx}].qty=Math.max(1,parseInt(this.value,10)||1);recalculateOrderTotalPreview();"><button type="button" class="btn-mini cancel" onclick="editDishItems.splice(${idx},1);renderEditDishRows();recalculateOrderTotalPreview();">&times;</button></div>`;
       }).join('');
@@ -766,38 +657,21 @@
     function closeEditOrderModal() { document.getElementById('editOrderModal').classList.remove('open'); }
 
     async function saveOrderEdits() {
-      const note = document.getElementById('editOrdNote').value.trim();
-      if (!note) return showToast('Comentario obligatorio.', 'warning');
+      const note = document.getElementById('editOrdNote').value.trim(); if (!note) return showToast('Comentario obligatorio.', 'warning');
       const items = (editDishItems || []).map(it => ({ nombre: String(it.name || '').trim(), cantidad: Math.max(1, parseInt(it.qty, 10) || 1) })).filter(it => it.nombre);
-      const detallePlatos = serializeDishItems(editDishItems);
-      if (!items.length || !detallePlatos) return showToast('Conserva al menos un platillo.', 'warning');
-
-      const calc = recalculateOrderTotalPreview();
-      const fechaEntrega = normalizeIsoClient(document.getElementById('editOrdFechaEntrega').value || document.getElementById('editOrdCycleSlot').value);
-      const diaEntrega = formatStandardDeliveryDayClient(fechaEntrega);
-      const workWeek = computeWorkWeekMetaClient(fechaEntrega).ww;
-      const modalidadBackend = document.getElementById('editOrdMode').value === 'Pickup' ? 'RETIRO_LABORATORIO' : 'DELIVERY';
-
-      const updates = {
-        workWeek, fechaEntrega, diaEntrega, modalidad: modalidadBackend,
-        envio: calc.shipping, codigoAplicado: calc.codigo, detallePlatos,
-        canton: document.getElementById('editOrdCanton').value.trim(),
-        distrito: document.getElementById('editOrdDistrito').value.trim(),
-        senas: document.getElementById('editOrdSenas').value.trim(),
-        notaInterna: note
-      };
-      closeEditOrderModal();
-      showLoading(`Guardando ${selectedOrderId}...`);
+      const detallePlatos = serializeDishItems(editDishItems); if (!items.length || !detallePlatos) return showToast('Conserva al menos un platillo.', 'warning');
+      const calc = recalculateOrderTotalPreview(), fechaEntrega = normalizeIsoClient(document.getElementById('editOrdFechaEntrega').value || document.getElementById('editOrdCycleSlot').value);
+      const diaEntrega = formatStandardDeliveryDayClient(fechaEntrega), workWeek = computeWorkWeekMetaClient(fechaEntrega).ww, modalidadBackend = document.getElementById('editOrdMode').value === 'Pickup' ? 'RETIRO_LABORATORIO' : 'DELIVERY';
+      const updates = { workWeek, fechaEntrega, diaEntrega, modalidad: modalidadBackend, envio: calc.shipping, codigoAplicado: calc.codigo, detallePlatos, canton: document.getElementById('editOrdCanton').value.trim(), distrito: document.getElementById('editOrdDistrito').value.trim(), senas: document.getElementById('editOrdSenas').value.trim(), notaInterna: note };
+      closeEditOrderModal(); showLoading(`Guardando ${selectedOrderId}...`);
       try { const d = await erpPost({ action: 'updateOrderDetails', token: erpToken, orderId: selectedOrderId, items, fechaEntrega, diaEntrega, modalidad: modalidadBackend, recalcFromCatalog: true, notaInterna: note, updates }); hideLoading();
-        if (d.status === 'success') { showToast('Orden actualizada.', 'success'); loadOrders(); }
-        else showToast(d.message || 'Error al guardar.', 'error');
+        if (d.status === 'success') { showToast('Orden actualizada.', 'success'); loadOrders(); } else showToast(d.message || 'Error al guardar.', 'error');
       } catch (e) { hideLoading(); showToast('Error de red.', 'error'); }
     }
 
     async function refreshMisePreview() {
       if (!allOrders.length) await loadOrders();
-      const eligible = allOrders.filter(o => canProceedInOpsLabel(normalizePaymentLabel(o.estadoPago || o.estadoPagoRaw)));
-      const map = {}; let totalPortions = 0;
+      const eligible = allOrders.filter(o => canProceedInOpsLabel(normalizePaymentLabel(o.estadoPago || o.estadoPagoRaw))), map = {}; let totalPortions = 0;
       eligible.forEach(o => parseOrderDishesToItems(o.detallePlatos).forEach(it => { if (!it.name) return; if (!map[it.name]) map[it.name] = { qty: 0, orders: new Set() }; map[it.name].qty += it.qty; map[it.name].orders.add(o.id); totalPortions += it.qty; }));
       const entries = Object.entries(map).sort((a, b) => b[1].qty - a[1].qty);
       document.getElementById('miseKpiOrders').textContent = eligible.length; document.getElementById('miseKpiPortions').textContent = totalPortions; document.getElementById('miseKpiSkus').textContent = entries.length;
@@ -808,15 +682,7 @@
       showLoading("Cargando envíos...");
       try { const d = await erpPost({ action: 'getDispatchWorkspace', token: erpToken }); hideLoading();
         if (d.status === 'unauthorized') return logoutErp();
-        if (d.status === 'success') {
-          dispatchOrders = d.orders || [];
-          document.getElementById('cfgOriginId').value = (d.config && d.config.originAddressId) || '';
-          document.getElementById('cfgHubId').value = (d.config && d.config.hubId) || '';
-          const sel = document.getElementById('envCycle');
-          sel.innerHTML = `<option value="ALL">Todos</option>` + (d.cycles || []).map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
-          dispatchOrders.forEach(o => { if (!modeSelections[o.id]) modeSelections[o.id] = 'RUTA_COMERCIAL'; });
-          renderDispatchTable();
-        }
+        if (d.status === 'success') { dispatchOrders = d.orders || []; document.getElementById('cfgOriginId').value = (d.config && d.config.originAddressId) || ''; document.getElementById('cfgHubId').value = (d.config && d.config.hubId) || ''; const sel = document.getElementById('envCycle'); sel.innerHTML = `<option value="ALL">Todos</option>` + (d.cycles || []).map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join(''); dispatchOrders.forEach(o => { if (!modeSelections[o.id]) modeSelections[o.id] = 'RUTA_COMERCIAL'; }); renderDispatchTable(); }
       } catch (e) { hideLoading(); }
     }
     async function saveReparticoConfig() { const d = await erpPost({ action: 'saveReparticoConfig', token: erpToken, originAddressId: document.getElementById('cfgOriginId').value.trim(), hubId: document.getElementById('cfgHubId').value.trim() }); showToast(d.message || 'Guardado.', d.status === 'error' ? 'error' : 'success'); }
@@ -826,7 +692,7 @@
       const rows = dispatchOrders.filter(o => (cyc === 'ALL' || o.diaEntrega === cyc) && (!q || `${o.id} ${o.cliente} ${o.canton}`.toLowerCase().includes(q)));
       const tbody = document.getElementById('dispatchTableBody');
       if (!rows.length) { tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:2rem;">Sin órdenes de envío.</td></tr>`; return; }
-      tbody.innerHTML = rows.map(o => { const sh = o.shipment; const active = sh && sh.repStatus !== 'canceled'; return `<tr><td><strong style="color:var(--accent-gold);display:block;">${esc(o.id)}</strong>${esc(o.cliente)}</td><td>${esc([o.canton, o.distrito].filter(Boolean).join(', '))} · ${esc(o.pesoKg)} kg</td><td>₡${Number(o.envio).toLocaleString('es-CR')}</td><td>${active ? `<span class="badge paid">${esc(sh.modo)}</span>` : `<select onchange="modeSelections['${esc(o.id)}']=this.value"><option value="RUTA_COMERCIAL">Ruta Comercial</option><option value="INDIVIDUAL">Individual</option><option value="EXCLUIR">Excluir</option></select>`}</td><td>${sh ? `${esc(sh.shipmentNumber || '-')} (${esc(sh.repStatus || '-')})` : 'Pendiente'}</td><td><div class="action-group">${active && sh.shipmentId ? `<button class="btn-mini cancel" onclick="cancelShipment('${esc(o.id)}')">Cancelar Envío</button>` : ''}</div></td></tr>`; }).join('');
+      tbody.innerHTML = rows.map(o => { const sh = o.shipment, active = sh && sh.repStatus !== 'canceled'; return `<tr><td><strong style="color:var(--accent-gold);display:block;">${esc(o.id)}</strong>${esc(o.cliente)}</td><td>${esc([o.canton, o.distrito].filter(Boolean).join(', '))} · ${esc(o.pesoKg)} kg</td><td>₡${Number(o.envio).toLocaleString('es-CR')}</td><td>${active ? `<span class="badge paid">${esc(sh.modo)}</span>` : `<select onchange="modeSelections['${esc(o.id)}']=this.value"><option value="RUTA_COMERCIAL">Ruta Comercial</option><option value="INDIVIDUAL">Individual</option><option value="EXCLUIR">Excluir</option></select>`}</td><td>${sh ? `${esc(sh.shipmentNumber || '-')} (${esc(sh.repStatus || '-')})` : 'Pendiente'}</td><td><div class="action-group">${active && sh.shipmentId ? `<button class="btn-mini cancel" onclick="cancelShipment('${esc(o.id)}')">Cancelar Envío</button>` : ''}</div></td></tr>`; }).join('');
     }
     function getActiveAssignments() { const cyc = document.getElementById('envCycle').value; return dispatchOrders.filter(o => (!o.shipment || o.shipment.repStatus === 'canceled') && (cyc === 'ALL' || o.diaEntrega === cyc) && (modeSelections[o.id] || 'RUTA_COMERCIAL') !== 'EXCLUIR').map(o => ({ orderId: o.id, mode: modeSelections[o.id] || 'RUTA_COMERCIAL' })); }
     async function simulatePlan() { const assignments = getActiveAssignments(); if (!assignments.length) return showToast('Selecciona al menos una orden.', 'warning'); const d = await erpPost({ action: 'simulateDispatchPlan', token: erpToken, assignments, testMode: true }); document.getElementById('simBox').classList.add('visible'); document.getElementById('simOutput').textContent = JSON.stringify(d, null, 2); }
@@ -834,8 +700,7 @@
     async function cancelShipment(orderId) { const notes = await askErpDialog({ title: `Cancelar envío ${orderId}`, message: 'Motivo opcional:', withInput: true }); if (notes === null) return; const d = await erpPost({ action: 'cancelShipment', token: erpToken, orderId, notes: notes.trim() }); showToast(d.message || `Estado: ${d.newStatus}`, d.status === 'success' ? 'success' : 'error'); loadDispatchWorkspace(); }
 
     let sandboxOrders = [
-      { id: 'ORD-2027-0841', fecha: '2027-01-01 09:14', workWeek: 'WW02', fechaEntrega: '2027-01-06', diaEntrega: 'Miércoles 6 de enero de 2027 (a partir de las 6:00 p.m.)', cliente: 'Mariana Solís', telefono: '8842-1920', modalidad: 'DELIVERY', total: 42500, envio: 3500, descuento: 0, codigoAplicado: '', pesoKg: 3.4, estadoPago: 'Pendiente de Pago', estadoPagoRaw: 'Pendiente de Pago', paymentGroup: 'PENDIENTE', provincia: 'San José', canton: 'Montes de Oca', distrito: 'San Pedro', senas: 'Los Yoses', requiereFactura: true, numeroCedula: '109870654', detallePlatos: '3x Pollo Ghee & Arroz Retrogradado | 2x Res Umami Bowl', notaInterna: '' },
-      { id: 'ORD-2027-0842', fecha: '2027-01-01 11:30', workWeek: 'WW03', fechaEntrega: '2027-01-13', diaEntrega: 'Miércoles 13 de enero de 2027 (a partir de las 6:00 p.m.)', cliente: 'Carlos Echandi', telefono: '8311-5509', modalidad: 'DELIVERY', total: 36000, envio: 3200, descuento: 0, codigoAplicado: '', pesoKg: 2.8, estadoPago: 'Pagado', estadoPagoRaw: 'Pagado', paymentGroup: 'PAGADO', provincia: 'San José', canton: 'Escazú', distrito: 'San Rafael', senas: 'Torre Oro', requiereFactura: false, numeroCedula: '', detallePlatos: '4x Salmón AOVE & Tubérculos', notaInterna: '' }
+      { id: 'ORD-2027-0841', fecha: '2027-01-01 09:14', workWeek: 'WW02', fechaEntrega: '2027-01-06', diaEntrega: 'Miércoles 6 de enero de 2027 (a partir de las 6:00 p.m.)', cliente: 'Mariana Solís', telefono: '8842-1920', modalidad: 'DELIVERY', total: 42500, envio: 3500, descuento: 0, codigoAplicado: '', pesoKg: 3.4, estadoPago: 'Pendiente de Pago', estadoPagoRaw: 'Pendiente de Pago', paymentGroup: 'PENDIENTE', provincia: 'San José', canton: 'Montes de Oca', distrito: 'San Pedro', senas: 'Los Yoses', requiereFactura: true, numeroCedula: '109870654', detallePlatos: '3x Pollo Ghee & Arroz Retrogradado | 2x Res Umami Bowl', notaInterna: '' }
     ];
     async function mockSandboxApi(payload) {
       await new Promise(r => setTimeout(r, 150));
