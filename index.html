@@ -533,7 +533,7 @@
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.8rem;">
         <div class="form-group"><label for="editOrdMode">Modalidad</label><select id="editOrdMode" onchange="recalculateOrderTotalPreview()"><option value="Delivery">Delivery</option><option value="Pickup">Pickup</option></select></div>
-        <div class="form-group"><label for="editOrdCreditNote">Nota de Crédito / Ajuste (₡)</label><input type="number" id="editOrdCreditNote" min="0" step="100" value="0" oninput="recalculateOrderTotalPreview()"></div>
+        <div class="form-group"><label for="editOrdCodigo">Codigo</label><input type="text" id="editOrdCodigo" placeholder="COD_CODIGO" oninput="recalculateOrderTotalPreview()"></div>
         <div class="form-group"><label for="editOrdTotal">Total Calculado (₡)</label><input type="text" id="editOrdTotal" readonly style="background:#0c0f13;color:var(--accent-gold);font-weight:700;cursor:not-allowed;"></div>
       </div>
       <div id="editOrdCalcBreakdown" style="font-size:0.75rem;color:var(--text-muted);margin:-0.4rem 0 0.9rem 0;"></div>
@@ -616,7 +616,7 @@
     let allOrders = [];
     let catalogDishes = [];
     let editDishItems = [];
-    let editOrderMeta = { shippingFee: 0, discount: 0, fallbackUnitPrices: {} };
+    let editOrderMeta = { shippingFee: 0, discount: 0, codigoAplicado: '', fallbackUnitPrices: {} };
     let dispatchOrders = [];
     let modeSelections = {};
     let selectedOrderId = null;
@@ -1033,13 +1033,13 @@
       const modeSelect = document.getElementById('editOrdMode').value;
       const shipping = modeSelect === 'Pickup' ? 0 : (Number(editOrderMeta.shippingFee) || 0);
       const baseDiscount = Number(editOrderMeta.discount) || 0;
-      const creditNote = Math.max(0, Number(document.getElementById('editOrdCreditNote').value) || 0);
-      const total = Math.max(0, subtotal - baseDiscount - creditNote + shipping);
+      const codigo = String(document.getElementById('editOrdCodigo').value || '').trim().toUpperCase();
+      const total = Math.max(0, subtotal - baseDiscount + shipping);
 
       document.getElementById('editOrdTotal').value = '₡' + total.toLocaleString('es-CR');
       document.getElementById('editOrdCalcBreakdown').textContent =
-        `Platillos: ₡${subtotal.toLocaleString('es-CR')} · Envío: ₡${shipping.toLocaleString('es-CR')} · Descuentos/NC: -₡${(baseDiscount + creditNote).toLocaleString('es-CR')}`;
-      return { subtotal, shipping, baseDiscount, creditNote, total };
+        `Platillos: ₡${subtotal.toLocaleString('es-CR')} · Envío: ₡${shipping.toLocaleString('es-CR')} · Descuento base: -₡${baseDiscount.toLocaleString('es-CR')}${codigo ? ` · Código: ${codigo} (se valida al guardar)` : ''}`;
+      return { subtotal, shipping, baseDiscount, codigo, total };
     }
     async function openEditOrderModal(orderId) {
       const o = allOrders.find(x => x.id === orderId); if (!o) return;
@@ -1048,7 +1048,7 @@
       document.getElementById('editOrdWorkWeek').value = o.workWeek || 'WW01';
       document.getElementById('editOrdCycleDay').value = String(o.diaEntrega || '').toLowerCase().includes('mi') ? 'Miércoles' : 'Domingo';
       document.getElementById('editOrdMode').value = normalizeModalidadForSelect(o.modalidad);
-      document.getElementById('editOrdCreditNote').value = '0';
+      document.getElementById('editOrdCodigo').value = o.codigoAplicado || '';
 
       editDishItems = parseOrderDishesToItems(o.detallePlatos || '');
       const totalQty = editDishItems.reduce((s, it) => s + (parseInt(it.qty, 10) || 0), 0) || 1;
@@ -1060,6 +1060,7 @@
       editOrderMeta = {
         shippingFee: Number(o.envio) || 3500,
         discount: Number(o.descuento) || 0,
+        codigoAplicado: o.codigoAplicado || '',
         fallbackUnitPrices: fallbackMap
       };
 
@@ -1110,7 +1111,7 @@
         diaEntrega: document.getElementById('editOrdCycleDay').value,
         modalidad: modalidadBackend,
         envio: calc.shipping,
-        descuentoExtra: calc.creditNote,
+        codigoAplicado: calc.codigo,
         detallePlatos,
         canton: document.getElementById('editOrdCanton').value.trim(),
         distrito: document.getElementById('editOrdDistrito').value.trim(),
@@ -1226,8 +1227,8 @@
     }
 
     let sandboxOrders = [
-      { id: 'ORD-2026-0841', fecha: '31/12/2026 09:14', workWeek: 'WW01', workWeekRange: '28 dic – 03 ene', cliente: 'Mariana Solís', telefono: '8842-1920', diaEntrega: 'Domingo', modalidad: 'Delivery', total: 42500, envio: 3500, descuento: 0, pesoKg: 3.4, estadoPagoRaw: 'PENDIENTE_SINPE', paymentGroup: 'PENDIENTE', provincia: 'San José', canton: 'Montes de Oca', distrito: 'San Pedro', senas: 'Los Yoses', requiereFactura: true, numeroCedula: '109870654', detallePlatos: '3x Pollo Ghee & Arroz Retrogradado | 2x Res Umami Bowl', notaInterna: '' },
-      { id: 'ORD-2026-0840', fecha: '30/12/2026 19:40', workWeek: 'WW01', workWeekRange: '28 dic – 03 ene', cliente: 'Carlos Echandi', telefono: '8311-5509', diaEntrega: 'Domingo', modalidad: 'Delivery', total: 36000, envio: 3200, descuento: 0, pesoKg: 2.8, estadoPagoRaw: 'PAGADO_SINPE', paymentGroup: 'PAGADO', provincia: 'San José', canton: 'Escazú', distrito: 'San Rafael', senas: 'Torre Oro', requiereFactura: false, numeroCedula: '', detallePlatos: '4x Salmón AOVE & Tubérculos', notaInterna: 'Conciliado' }
+      { id: 'ORD-2026-0841', fecha: '31/12/2026 09:14', workWeek: 'WW01', workWeekRange: '28 dic – 03 ene', cliente: 'Mariana Solís', telefono: '8842-1920', diaEntrega: 'Domingo', modalidad: 'Delivery', total: 42500, envio: 3500, descuento: 0, codigoAplicado: '', pesoKg: 3.4, estadoPagoRaw: 'PENDIENTE_SINPE', paymentGroup: 'PENDIENTE', provincia: 'San José', canton: 'Montes de Oca', distrito: 'San Pedro', senas: 'Los Yoses', requiereFactura: true, numeroCedula: '109870654', detallePlatos: '3x Pollo Ghee & Arroz Retrogradado | 2x Res Umami Bowl', notaInterna: '' },
+      { id: 'ORD-2026-0840', fecha: '30/12/2026 19:40', workWeek: 'WW01', workWeekRange: '28 dic – 03 ene', cliente: 'Carlos Echandi', telefono: '8311-5509', diaEntrega: 'Domingo', modalidad: 'Delivery', total: 36000, envio: 3200, descuento: 0, codigoAplicado: '', pesoKg: 2.8, estadoPagoRaw: 'PAGADO_SINPE', paymentGroup: 'PAGADO', provincia: 'San José', canton: 'Escazú', distrito: 'San Rafael', senas: 'Torre Oro', requiereFactura: false, numeroCedula: '', detallePlatos: '4x Salmón AOVE & Tubérculos', notaInterna: 'Conciliado' }
     ];
     async function mockSandboxApi(payload) {
       await new Promise(r => setTimeout(r, 180));
