@@ -424,21 +424,27 @@
       return `${days[dt.getUTCDay()]} ${dt.getUTCDate()} de ${months[dt.getUTCMonth()]} de ${dt.getUTCFullYear()} (a partir de las 6:00 p.m.)`;
     }
 
-    function computeWorkWeekMetaClient(isoDate) {
+      function computeWorkWeekMetaClient(isoDate) {
       const dt = parseIsoUtcNoon(isoDate);
       if (!dt || isNaN(dt.getTime())) return { ww: '', range: '' };
-      const utc = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate()));
-      const dayNum = utc.getUTCDay() || 7;
-      utc.setUTCDate(utc.getUTCDate() + 4 - dayNum);
-      const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
-      const weekNo = Math.ceil((((utc - yearStart) / 86400000) + 1) / 7);
-      const ww = 'WW' + String(weekNo).padStart(2, '0');
 
-      const monday = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate() - (dayNum - 1), 12, 0, 0));
-      const sunday = new Date(Date.UTC(monday.getUTCFullYear(), monday.getUTCMonth(), monday.getUTCDate() + 6, 12, 0, 0));
+      const msPerDay = 86400000;
+      const anchorMonday = new Date(Date.UTC(2026, 11, 28, 12, 0, 0)); // WW01: 28 dic 2026 (Lunes)
+      const targetMonday = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate(), 12, 0, 0));
+      const dow = targetMonday.getUTCDay() || 7; // Lunes=1 ... Domingo=7
+      targetMonday.setUTCDate(targetMonday.getUTCDate() - (dow - 1));
+
+      let weekNumber = Math.round((targetMonday.getTime() - anchorMonday.getTime()) / (7 * msPerDay)) + 1;
+      if (weekNumber < 1) {
+        weekNumber = 52 + weekNumber;
+        if (weekNumber < 1) weekNumber = 1;
+      }
+
+      const ww = 'WW' + String(weekNumber).padStart(2, '0');
+      const sunday = new Date(targetMonday.getTime() + 6 * msPerDay);
       const monthsShort = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
       const fmt = d => `${String(d.getUTCDate()).padStart(2,'0')} ${monthsShort[d.getUTCMonth()]}`;
-      return { ww, range: `${fmt(monday)} – ${fmt(sunday)}` };
+      return { ww, range: `${fmt(targetMonday)} – ${fmt(sunday)}` };
     }
 
     function getOrderWorkWeek(o) {
