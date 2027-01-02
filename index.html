@@ -313,9 +313,15 @@
         <div class="form-group"><label for="editOrdCycleSlot">WW · Día · Fecha de Entrega</label><select id="editOrdCycleSlot" onchange="syncEditCycleFields()"></select></div>
         <div class="form-group"><label for="editOrdFechaEntrega">Fecha de Entrega (ISO)</label><input type="date" id="editOrdFechaEntrega" onchange="syncEditCycleFromDate()"></div>
       </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.8rem;">
+      <div style="display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:0.8rem;">
         <div class="form-group"><label for="editOrdMode">Modalidad</label><select id="editOrdMode" onchange="recalculateOrderTotalPreview()"><option value="Delivery">Delivery</option><option value="Pickup">Pickup</option></select></div>
-        <div class="form-group"><label for="editOrdCodigo">Codigo</label><input type="text" id="editOrdCodigo" placeholder="COD_CODIGO" oninput="recalculateOrderTotalPreview()"></div>
+        <div class="form-group">
+          <label for="editOrdCodigo">Codigo</label>
+          <div style="display:flex;gap:0.4rem;">
+            <input type="text" id="editOrdCodigo" placeholder="COD_CODIGO" oninput="editOrderMeta.validatedCode='';editOrderMeta.validatedCodeDiscount=null;recalculateOrderTotalPreview();">
+            <button type="button" class="btn-outline" style="padding:0.45rem 0.7rem;font-size:0.72rem;" onclick="validateEditPromoCode(this)">Validar</button>
+          </div>
+        </div>
         <div class="form-group"><label for="editOrdTotal">Total Calculado (₡)</label><input type="text" id="editOrdTotal" readonly style="background:#0c0f13;color:var(--accent-gold);font-weight:700;cursor:not-allowed;"></div>
       </div>
       <div id="editOrdCalcBreakdown" style="font-size:0.75rem;color:var(--text-muted);margin:-0.4rem 0 0.9rem 0;"></div>
@@ -368,8 +374,9 @@
     let openProductGroups = { mealprep: true };
 
     let allOrders = [], catalogDishes = [], editDishItems = [];
-    let editOrderMeta = { shippingFee: 0, discount: 0, codigoAplicado: '', workWeek: '', fallbackUnitPrices: {} };
+    let editOrderMeta = { shippingFee: 0, discount: 0, codigoAplicado: '', validatedCode: '', validatedCodeDiscount: null, workWeek: '', fallbackUnitPrices: {} };
     let dispatchOrders = [], modeSelections = {}, selectedOrderId = null;
+    let isValidatingPromo = false;
 
     if (!isApiConfigured) { document.getElementById('demoPreviewBox').style.display = 'block'; showAuthMsg('info', 'erp-config.js sin URL activa. Puedes usar Vista Previa (Modo Sandbox).'); }
 
@@ -441,9 +448,10 @@
 
     async function erpPost(payload) {
       if (isSandboxMode || !isApiConfigured) return mockSandboxApi(payload);
-      const res = await fetch(ERP_API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
+      const res = await fetch(ERP_API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload), redirect: 'follow' });
       const text = await res.text();
-      try { return JSON.parse(text); } catch (e) { return { status: 'error', message: 'Respuesta no JSON del backend.' }; }
+      if (!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0, 180)}`);
+      try { return JSON.parse(text); } catch (e) { throw new Error(`Respuesta no JSON (${res.status}): ${text.slice(0, 180)}`); }
     }
 
     function backToStep1() { document.getElementById('step2OtpBox').style.display = 'none'; document.getElementById('resetPinBox').style.display = 'none'; document.getElementById('step1PinBox').style.display = 'block'; document.getElementById('authMsg').className = 'status-msg'; }
@@ -454,7 +462,7 @@
       showLoading("Verificando PIN...");
       try { const d = await erpPost({ action: 'authStep1Pin', email, pin }); hideLoading();
         if (d.status === 'otp_sent') { document.getElementById('step1PinBox').style.display = 'none'; document.getElementById('step2OtpBox').style.display = 'block'; showAuthMsg('info', d.message); } else showAuthMsg('error', d.message || 'Acceso denegado.');
-      } catch (e) { hideLoading(); showAuthMsg('error', 'Error de conexión con Apps Script.'); }
+      } catch (e) { hideLoading(); showAuthMsg('error', 'Error de conexión con Apps Script: ' + (e && e.message ? e.message : String(e))); }
     }
     async function submitStep2Otp() {
       const email = document.getElementById('erpEmail').value.trim(), pin = document.getElementById('erpPin').value, otp = document.getElementById('erpOtp').value.trim();
@@ -610,15 +618,84 @@
     function normalizeModalidadForSelect(raw) { const s = String(raw || '').trim().toUpperCase(); return (s.includes('PICKUP') || s.includes('RETIRO')) ? 'Pickup' : 'Delivery'; }
     function getDishPriceFromCatalog(name) { const key = String(name || '').trim().toUpperCase(); const found = catalogDishes.find(d => String(d.nombre || d.name || '').trim().toUpperCase() === key); if (found && !isNaN(Number(found.precio ?? found.price))) return Number(found.precio ?? found.price); return Number(editOrderMeta.fallbackUnitPrices[key]) || 0; }
 
-    function recalculateOrderTotalPreview() {
-      let subtotal = 0; (editDishItems || []).forEach(it => { const qty = Math.max(0, parseInt(it.qty, 10) || 0), name = String(it.name || '').trim(); if (name && qty > 0) subtotal += qty * getDishPriceFromCatalog(name); });
-      const shipping = document.getElementById('editOrdMode').value === 'Pickup' ? 0 : (Number(editOrderMeta.shippingFee) || 0);
-      const baseDiscount = Number(editOrderMeta.discount) || 0, codigo = String(document.getElementById('editOrdCodigo').value || '').trim().toUpperCase();
-      const total = Math.max(0, subtotal - baseDiscount + shipping);
-      document.getElementById('editOrdTotal').value = '₡' + total.toLocaleString('es-CR');
-      document.getElementById('editOrdCalcBreakdown').textContent = `Platillos: ₡${subtotal.toLocaleString('es-CR')} · Envío: ₡${shipping.toLocaleString('es-CR')} · Descuento base: -₡${baseDiscount.toLocaleString('es-CR')}${codigo ? ` · Código: ${codigo}` : ''}`;
-      return { subtotal, shipping, baseDiscount, codigo, total };
+    async function validateEditPromoCode(btnEl = null) {
+      if (isValidatingPromo) return;
+      const inputEl = document.getElementById('editOrdCodigo');
+      const code = String(inputEl ? inputEl.value : '').trim().toUpperCase();
+      if (!code) {
+        editOrderMeta.validatedCode = '';
+        editOrderMeta.validatedCodeDiscount = null;
+        editOrderMeta.discount = 0;
+        recalculateOrderTotalPreview();
+        return;
+      }
+      const preview = recalculateOrderTotalPreview();
+      if (preview.subtotal <= 0) {
+        showToast('No hay subtotal de platillos para calcular el código (revisa CAT_PLATILLOS).', 'warning');
+      }
+      isValidatingPromo = true;
+      const prevBtnText = btnEl ? btnEl.textContent : '';
+      if (btnEl) { btnEl.disabled = true; btnEl.textContent = '...'; }
+      try {
+        const d = await erpPost({ action: 'validatePromoCode', token: erpToken, code, subtotal: preview.subtotal });
+        if (d && d.status === 'unauthorized') {
+          showToast('Sesión expirada. Vuelve a iniciar sesión.', 'error');
+          logoutErp();
+          return;
+        }
+        if (d && d.status === 'success') {
+          const disc = Math.max(0, Number(d.discount) || 0);
+          editOrderMeta.validatedCode = code;
+          editOrderMeta.validatedCodeDiscount = disc;
+          showToast(`Código ${d.code || code} válido (-₡${disc.toLocaleString('es-CR')}).`, 'success');
+        } else {
+          editOrderMeta.validatedCode = code;
+          editOrderMeta.validatedCodeDiscount = 0;
+          showToast((d && d.message) || 'Código inválido.', 'error');
+        }
+      } catch (e) {
+        showToast('Error de red al validar código.', 'error');
+      } finally {
+        isValidatingPromo = false;
+        if (btnEl) { btnEl.disabled = false; btnEl.textContent = prevBtnText || 'Validar'; }
+        recalculateOrderTotalPreview();
+      }
     }
+
+    function recalculateOrderTotalPreview() {
+      let subtotal = 0;
+      (editDishItems || []).forEach(it => {
+        const qty = Math.max(0, parseInt(it && it.qty, 10) || 0);
+        const name = String((it && it.name) || '').trim();
+        if (name && qty > 0) subtotal += qty * (Number(getDishPriceFromCatalog(name)) || 0);
+      });
+      subtotal = Math.max(0, subtotal);
+
+      const modeVal = document.getElementById('editOrdMode') ? document.getElementById('editOrdMode').value : 'Delivery';
+      const shipping = modeVal === 'Pickup' ? 0 : Math.max(0, Number(editOrderMeta.shippingFee) || 0);
+      const codigo = String((document.getElementById('editOrdCodigo') || {}).value || '').trim().toUpperCase();
+
+      let discount = 0;
+      if (codigo) {
+        if (editOrderMeta.validatedCode === codigo && editOrderMeta.validatedCodeDiscount !== null && editOrderMeta.validatedCodeDiscount !== undefined) {
+          discount = Math.max(0, Number(editOrderMeta.validatedCodeDiscount) || 0);
+        } else if (String(editOrderMeta.codigoAplicado || '').trim().toUpperCase() === codigo) {
+          discount = Math.max(0, Number(editOrderMeta.discount) || 0);
+        }
+      }
+
+      const total = Math.max(0, subtotal - discount + shipping);
+      const totalEl = document.getElementById('editOrdTotal');
+      const calcEl = document.getElementById('editOrdCalcBreakdown');
+      if (totalEl) totalEl.value = '₡' + total.toLocaleString('es-CR');
+      if (calcEl) {
+        calcEl.textContent =
+          `Platillos: ₡${subtotal.toLocaleString('es-CR')} · Envío: ₡${shipping.toLocaleString('es-CR')} · Descuento: -₡${discount.toLocaleString('es-CR')}` +
+          (codigo ? ` · Código: ${codigo}` : '');
+      }
+      return { subtotal, shipping, discount, codigo, total };
+    }
+
     function syncEditCycleFields() { const iso = document.getElementById('editOrdCycleSlot').value; if (iso) document.getElementById('editOrdFechaEntrega').value = iso; }
     function syncEditCycleFromDate() {
       const iso = normalizeIsoClient(document.getElementById('editOrdFechaEntrega').value); if (!iso) return;
@@ -640,7 +717,15 @@
       const totalQty = editDishItems.reduce((s, it) => s + (parseInt(it.qty, 10) || 0), 0) || 1;
       const inferredSub = Math.max(0, (Number(o.total) || 0) - (Number(o.envio) || 0) + (Number(o.descuento) || 0)), fallbackMap = {};
       editDishItems.forEach(it => { if (it.name) fallbackMap[it.name.toUpperCase()] = Math.round(inferredSub / totalQty); });
-      editOrderMeta = { shippingFee: Number(o.envio) || 3500, discount: Number(o.descuento) || 0, codigoAplicado: o.codigoAplicado || '', workWeek: getOrderWorkWeek(o), fallbackUnitPrices: fallbackMap };
+      editOrderMeta = {
+        shippingFee: Number(o.envio) || 3500,
+        discount: Number(o.descuento) || 0,
+        codigoAplicado: o.codigoAplicado || '',
+        validatedCode: '',
+        validatedCodeDiscount: null,
+        workWeek: getOrderWorkWeek(o),
+        fallbackUnitPrices: fallbackMap
+      };
       await loadCatalogDishesIfNeeded(); renderEditDishRows();
       document.getElementById('editOrdCanton').value = o.canton || ''; document.getElementById('editOrdDistrito').value = o.distrito || ''; document.getElementById('editOrdSenas').value = o.senas || ''; document.getElementById('editOrdNote').value = '';
       recalculateOrderTotalPreview(); document.getElementById('editOrderModal').classList.add('open');
